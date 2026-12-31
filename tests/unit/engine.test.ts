@@ -27,5 +27,6 @@ describe('status rules', () => {
     expect(foldPage(5, [e], [], [v]).evidence).toBe('teacher'); expect(foldPage(5, [], [], [v]).status).toBe('unassessed')
     expect(foldPage(5, [e, { ...e, id: 'b', at: D + 'T12:00:00Z', next: 'forgotten' }], [], [v]).verified).toBeNull()
     expect(foldPage(5, [{ ...e, void: 1 }], [], []).status).toBe('unassessed')
+    for (const outcome of ['corrections', 'again'] as const) expect(foldPage(5, [e], [], [v, { ...v, id: 'w', op: 'w', at: D + 'T13:00:00Z', outcome }])).toMatchObject({ verified: null, evidence: 'self', outcome })
   })
 })

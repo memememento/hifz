@@ -2,11 +2,13 @@ import { db } from './db'
 import { today, stamp, type ISODate } from '../lib/dates'
 import { seedBaseline, pageBaseline, type BaselineMap } from '../lib/baseline'
 import { blankPage, foldPage, statusAfter } from '../lib/engine'
-import { ALL_PAGES, pageOfAyah, seq } from '../lib/quran'
+import { ALL_PAGES, pageAyahs, pageOfAyah, seq } from '../lib/quran'
 import { DEFAULT_SETTINGS, type Baseline, type Grade, type ImportRow, type Outcome, type PageRow, type Session, type SessionType, type Settings, type Source, type Status, type TeacherDetail, type TMistake, type TSession, type WeekPlan } from '../lib/types'
 
 export const uid = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`)
-const nowISO = () => new Date().toISOString()
+/** Strictly increasing, so two actions can never share a timestamp and history always replays in the order it happened. */
+let tick = 0
+const nowISO = () => { tick = Math.max(Date.now(), tick + 1); return new Date(tick).toISOString() }
 const LOGS = () => [db.statusLog, db.reviews, db.verifications, db.sessions, db.ayahMarks, db.notes] as const
 const PAGE_TABLES = () => [db.pages, db.statusLog, db.reviews, db.verifications, db.sessions, db.ayahMarks, db.notes, db.baseline, db.meta]
 
@@ -56,20 +58,26 @@ export function validateDraft(d: SessionDraft): string | null {
   if (!(d.minutes >= 0 && d.minutes <= 1440)) return 'Duration must be between 0 minutes and 24 hours.'
   return null
 }
+interface Ctx { op: string; at: string; date: ISODate; base: BaselineMap; max: number }
+/** Writes one page's grade and, for self-graded recall, the status it leads to. */
+function grader({ op, at, date, base, max }: Ctx) {
+  const status = async (row: PageRow, next: Status, source: Source, reason: string) => { if (row.status !== next || source === 'teacher') await db.statusLog.add({ id: uid(), op, at, date, page: row.page, prev: row.status, next, reason, source }) }
+  const grade = async (page: number, r: Result, source: 'self' | 'teacher') => {
+    await db.reviews.add({ id: uid(), op, at, date, page, grade: r.grade, source, ...(r.confidence ? { confidence: r.confidence } : {}), ...(r.errors !== undefined ? { errors: r.errors } : {}) })
+    const before = (await db.pages.get(page))!, [L, R, V] = await Promise.all([db.statusLog.where('page').equals(page).toArray(), db.reviews.where('page').equals(page).toArray(), db.verifications.where('page').equals(page).toArray()])
+    const after = foldPage(page, L, R, V, max), once = before.never !== true && pageBaseline(page, base) !== 'none'
+    if (source === 'self') await status(before, statusAfter(before.status, r.grade, after, once), 'recall', `Recalled: ${r.grade}`)
+  }
+  return { status, grade }
+}
 export const saveSession = (d: SessionDraft, replace?: string) => {
   const err = validateDraft(d); if (err) return Promise.reject(new Error(err))
   return db.transaction('rw', PAGE_TABLES(), async () => {
-    let at = stamp(d.date)
+    let at = d.date === today() ? nowISO() : stamp(d.date, (await db.sessions.where('date').equals(d.date).count()) * 1000)
     if (replace) { const old = await db.sessions.get(replace); if (old) { if (old.date === d.date) at = old.at; await voidOp(old.op) } }
     const id = uid(), op = id, base = await baselineMap(), s = await getSettings(), date = d.date
     await db.sessions.add({ id, op, at, date, type: d.type, from: d.from, to: d.to, minutes: Math.round(d.minutes), notes: d.notes.trim(), attention: d.attention, origin: d.origin ?? 'log', ...(d.pages ? { pages: d.pages } : {}), ...(d.teacher ? { teacher: d.teacher } : {}) })
-    const status = async (row: PageRow, next: Status, source: Source, reason: string) => { if (row.status !== next || source === 'teacher') await db.statusLog.add({ id: uid(), op, at, date, page: row.page, prev: row.status, next, reason, source }) }
-    const grade = async (page: number, r: Result, source: 'self' | 'teacher') => {
-      await db.reviews.add({ id: uid(), op, at, date, page, grade: r.grade, source, ...(r.confidence ? { confidence: r.confidence } : {}), ...(r.errors !== undefined ? { errors: r.errors } : {}) })
-      const before = (await db.pages.get(page))!, [L, R, V] = await Promise.all([db.statusLog.where('page').equals(page).toArray(), db.reviews.where('page').equals(page).toArray(), db.verifications.where('page').equals(page).toArray()])
-      const after = foldPage(page, L, R, V, s.maxInterval), once = before.never !== true && pageBaseline(page, base) !== 'none'
-      if (source === 'self') await status(before, statusAfter(before.status, r.grade, after, once), 'recall', `Recalled: ${r.grade}`)
-    }
+    const { status, grade } = grader({ op, at, date, base, max: s.maxInterval })
     const pages = touched(d)
     if (d.type === 'teacher') {
       const words: Record<Outcome, [Grade, Status, string]> = { verified: ['excellent', 'secure', 'Verified by teacher'], corrections: ['good', 'learning', 'Teacher: minor corrections'], again: ['difficult', 'learning', 'Teacher asked to hear it again'] }
@@ -89,7 +97,16 @@ export const saveSession = (d: SessionDraft, replace?: string) => {
     return id
   })
 }
-/** Adds one graded page to today's running recitation session, creating it on the first page. */
+/** Adds one graded page to a running recitation, creating the session on the first page so nothing is lost if the app closes. Grading a page again replaces its earlier grade. */
+export const recitePage = (i: { session: string | null; type: 'revision' | 'assessment'; page: number; result: Result; minutes: number }) => db.transaction('rw', PAGE_TABLES(), async () => {
+  const at = nowISO(), date = today(), old = i.session ? await db.sessions.get(i.session) : undefined, live = old && !old.void && old.date === date ? old : undefined, op = live?.id ?? uid()
+  const pages = [...new Set([...(live?.pages ?? []), i.page])], lo = pageAyahs(Math.min(...pages))[0], hi = pageAyahs(Math.max(...pages))[1]
+  await db.sessions.put({ ...(live ?? { id: op, op, at, date, type: i.type, notes: '', attention: [], origin: 'recite' as const }), pages, from: lo, to: hi, minutes: Math.max(live?.minutes ?? 0, Math.round(i.minutes)) })
+  if (live?.pages?.includes(i.page)) { for (const t of [db.statusLog, db.reviews] as (typeof db.statusLog)[]) { const rows = (await t.where('op').equals(op).toArray()).filter(r => r.page === i.page); if (rows.length) await t.bulkPut(rows.map(r => ({ ...r, void: 1 as const }))) } await recompute([i.page]) }
+  await grader({ op, at, date, base: await baselineMap(), max: (await getSettings()).maxInterval }).grade(i.page, i.result, 'self')
+  await recompute([i.page]); return op
+})
+/** Edits details that do not affect totals by page, schedules or statuses. */
 export const patchSession = (id: string, patch: Partial<Pick<Session, 'notes' | 'minutes' | 'teacher'>>) => db.sessions.update(id, patch)
 
 export const setBaseline = (changes: Record<number, Baseline>) => db.transaction('rw', db.baseline, async () => {

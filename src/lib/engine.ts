@@ -58,7 +58,8 @@ type Event = { at: string; order: number; apply: (s: PageRow) => PageRow }
 export function foldPage(page: number, log: StatusEntry[], reviews: Review[], verifications: Verification[], max = 60): PageRow {
   const ev: Event[] = []
   for (const r of reviews) if (!r.void) ev.push({ at: r.at, order: 0, apply: s => review(s, r.grade, r.date, max) })
-  for (const v of verifications) if (!v.void) ev.push({ at: v.at, order: 1, apply: s => ({ ...s, outcome: v.outcome, verified: v.outcome === 'verified' ? v.date : v.outcome === 'again' ? null : s.verified }) })
+  // The teacher's latest verdict stands. Earlier ones stay in the history but no longer vouch for the page.
+  for (const v of verifications) if (!v.void) ev.push({ at: v.at, order: 1, apply: s => ({ ...s, outcome: v.outcome, verified: v.outcome === 'verified' ? v.date : null }) })
   for (const e of log) if (!e.void) ev.push({ at: e.at, order: 2, apply: s => {
     const n = { ...(e.source === 'self' ? manual(s, e) : s), status: e.next, source: e.source, statusAt: e.at }
     if (e.never !== undefined) n.never = e.never; else if (e.next !== 'unassessed') n.never = false

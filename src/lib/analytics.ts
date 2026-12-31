@@ -18,7 +18,7 @@ export function timeline(log: StatusEntry[], ver: Verification[], from: ISODate,
   const dates = range(from, to).filter((_, n, a) => n % step === 0 || n === a.length - 1)
   for (const date of dates) {
     for (; i < ev.length && ev[i].date <= date; i++) { const e = ev[i]
-      if (e.next === 'v:verified') vs.add(e.page); else if (e.next === 'v:again') vs.delete(e.page); else if (!e.next.startsWith('v:')) { st.set(e.page, e.next); if (e.next === 'forgotten') vs.delete(e.page) } }
+      if (e.next === 'v:verified') vs.add(e.page); else if (e.next.startsWith('v:')) vs.delete(e.page); else { st.set(e.page, e.next); if (e.next === 'forgotten') vs.delete(e.page) } }
     const p = { date, secure: 0, learning: 0, forgotten: 0, verified: vs.size }; for (const v of st.values()) if (v === 'secure' || v === 'learning' || v === 'forgotten') p[v]++
     out.push(p)
   }
@@ -34,7 +34,7 @@ export function gradeWeeks(reviews: Review[], today: ISODate, weeks: number) {
 }
 export function weakest(rows: PageRow[], b: BaselineMap, signals: Map<number, Signal>, n = 10) {
   return rows.map(r => { const st = standing(r, b), s = signals.get(r.page), bad = r.recent.filter(g => g === 'difficult' || g === 'forgotten').length
-    const why = [st === 'forgotten' ? 'forgotten' : '', bad ? `${bad} of last ${r.recent.length} recalls weak` : '', s?.repeated ? `${s.repeated} repeated Tarteel mistake${s.repeated === 1 ? '' : 's'}` : '', r.outcome === 'again' ? 'teacher asked to hear it again' : ''].filter(Boolean)
+    const why = [st === 'forgotten' ? 'Forgotten' : '', bad ? (r.recent.length === 1 ? 'weak at its only recall' : `${bad} of last ${r.recent.length} recalls weak`) : '', s?.repeated ? `${s.repeated} repeated Tarteel mistake${s.repeated === 1 ? '' : 's'}` : '', r.outcome === 'again' ? 'teacher asked to hear it again' : ''].filter(Boolean)
     return { row: r, why, score: (st === 'forgotten' ? 4 : 0) + bad + r.lapses * 0.5 + (isStruggling(r) ? 2 : 0) + (s?.repeated ?? 0) * 0.7 + (r.outcome === 'again' ? 2 : 0) } })
     .filter(x => x.score > 0 && standing(x.row, b) !== 'new').sort((a, c) => c.score - a.score).slice(0, n)
 }

@@ -68,7 +68,7 @@ export function search(q: string): Jump[] {
 // ---- Page text, loaded on demand and cached offline by the service worker
 export type Word = [ayah: number, firstWord: number, text: string, endsAyah: 0 | 1]
 export interface Line { n: number; h?: number; b?: number; t?: string; w?: Word[] }
-interface TextFile { notice: string; basmala: string; pages: Line[][] }
+export interface TextFile { notice: string; basmala: string; pages: Line[][] }
 let textPromise: Promise<TextFile> | null = null
-export const loadText = () => (textPromise ??= fetch(`${import.meta.env.BASE_URL}quran/pages.json`).then(r => { if (!r.ok) throw new Error(`Qur’an text unavailable (${r.status})`); return r.json() }).catch(e => { textPromise = null; throw e }))
+export const loadText = (): Promise<TextFile> => (textPromise ??= fetch(`${import.meta.env.BASE_URL}quran/pages.json`).then(r => { if (!r.ok) throw new Error(`Qur’an text unavailable (${r.status})`); return r.json() }).catch(e => { textPromise = null; throw e }))
 export const arabicDigits = (n: number) => String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[+d])

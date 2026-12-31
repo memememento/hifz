@@ -54,3 +54,17 @@ describe('Tarteel import', () => {
   it('explains unreadable files', async () => { await expect(readExport([new File(['{oops'], 'a.json')])).rejects.toThrow(/not valid JSON/); await expect(readExport([new File(['{"hello":[{"a":1}]}'], 'a.json')])).rejects.toThrow(/No recitation sessions/) })
   it('works out whether words count from zero or one', async () => { const p = await readExport([zip()]); const at = (_: number, i: number) => ['', 'ذَٰلِكَ', 'x'][i]; expect(alignWords(p.mistakes, at)[0].word).toBe(1) })
 })
+describe('page-by-page recitation', () => {
+  it('saves each page as it is graded, in one session', async () => {
+    await R.setStatus([300, 301], { status: 'secure' }); const id = await R.recitePage({ session: null, type: 'revision', page: 300, result: { grade: 'excellent' }, minutes: 3 })
+    expect(await R.recitePage({ session: id, type: 'revision', page: 301, result: { grade: 'forgotten' }, minutes: 7 })).toBe(id)
+    const all = await db.sessions.toArray(); expect(all).toHaveLength(1); expect(all[0]).toMatchObject({ pages: [300, 301], minutes: 7 }); expect((await pg(301)).status).toBe('forgotten'); expect(buildLedger(all).total.revise).toBeCloseTo(2)
+  })
+  it('regrading a page replaces the first grade, and undo clears the session', async () => {
+    await R.setStatus([300], { status: 'secure' }); const id = await R.recitePage({ session: null, type: 'revision', page: 300, result: { grade: 'forgotten' }, minutes: 3 }); await R.recitePage({ session: id, type: 'revision', page: 300, result: { grade: 'good' }, minutes: 4 })
+    expect(await pg(300)).toMatchObject({ status: 'secure', lapses: 0, recent: ['good'] }); await R.undo(id); expect(await pg(300)).toMatchObject({ status: 'secure', recent: [], evidence: 'self' })
+  })
+  it('replays two entries back-dated to the same day in the order they were made', async () => {
+    const d = addDays(T, -5); await R.saveSession(draft('revision', 300, 300, { date: d, results: { 300: { grade: 'forgotten' } } })); await R.saveSession(draft('revision', 300, 300, { date: d, results: { 300: { grade: 'difficult' } } })); expect((await pg(300)).status).toBe('learning')
+  })
+})

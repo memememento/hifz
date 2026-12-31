@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Hifz</title>
+    <meta name="description" content="A private Qur’an memorisation and revision companion." />
+    <meta name="robots" content="noindex" />
+    <meta name="theme-color" content="#F6F2E9" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Hifz" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="format-detection" content="telephone=no" />
+    <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+    <!--splash-->
+    <style>html{background:#F6F2E9}html[data-theme=dark]{background:#141814}#boot{position:fixed;inset:0;display:grid;place-items:center}#boot svg{width:64px;height:64px;animation:b 1.8s ease-in-out infinite}@keyframes b{50%{opacity:.45}}@media(prefers-reduced-motion:reduce){#boot svg{animation:none}}</style>
+    <script>try{var t=localStorage.getItem('hifz-theme');if(t==='dark'||(t==='auto'&&matchMedia('(prefers-color-scheme:dark)').matches))document.documentElement.dataset.theme='dark'}catch(e){}</script>
+  </head>
+  <body>
+    <div id="root"><div id="boot" role="status" aria-label="Opening Hifz"><svg viewBox="0 0 64 64" fill="none"><path d="M33 14v38c6-4 13-5 20-4V10c-7-1-14 0-20 4Z" fill="#1C4F3A"/><path d="M31 14v38c-6-4-13-5-20-4V10c7-1 14 0 20 4Z" fill="#A9B8A0"/></svg></div></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

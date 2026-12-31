@@ -68,10 +68,10 @@ export function suggestWeek(i: PlanInput): { targets: Targets; reasons: string[]
   if (demand > room * 1.5 && fresh > 1) { fresh *= 0.6; reasons.push('New memorisation is reduced until the revision backlog shrinks.') }
   else if (ramp < required && ramp <= time) reasons.push(`Reaching your goal would need ${pagesText(required)} new pages this week. Recent weeks averaged ${pagesText(recent!)}, so the plan steps up gradually instead.`)
   else if (time < required) reasons.push(`Your study time leaves room for about ${pagesText(time)} new pages. The goal alone would ask for ${pagesText(required)}.`)
-  else if (sc.left) reasons.push(`${pagesText(required)} new pages keeps you on course for ${fmtEnd(s.end)}.`)
+  else if (sc.left) reasons.push(`${pagesText(fresh)} new pages keeps you on course for ${fmtEnd(s.end)}.`)
   return { targets: { new: half(fresh), revise, relearn, assess, teacher: share < 0.5 ? 1 : 3 }, reasons }
 }
-const pagesText = (n: number) => { const h = half(n); return h % 1 ? h.toFixed(1) : String(h) }
+const pagesText = (n: number) => { const h = half(n); return h % 1 ? `${Math.floor(h) || ''}½` : String(h) }
 const fmtEnd = (d: ISODate) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(d + 'T00:00:00Z'))
 
 export type Course = 'before' | 'ahead' | 'on' | 'slightly' | 'behind' | 'complete' | 'ended'
@@ -100,7 +100,7 @@ export function project(i: { settings: Settings; rows: PageRow[]; baseline: Base
   let sustainable: Projection['sustainable'] = null
   if (i.cleanRate !== null || i.overdue) {
     const heavy = i.overdue > i.reviseCapacity * 3, weak = i.cleanRate !== null && i.cleanRate < 0.7
-    sustainable = heavy || weak ? { ok: false, text: heavy ? `${i.overdue} pages are overdue, over three days of revision. Slow new pages until that falls.` : `Only ${Math.round(i.cleanRate! * 100)}% of recent recalls were clean. New pages are outrunning retention.` } : { ok: true, text: i.cleanRate !== null ? `${Math.round(i.cleanRate * 100)}% of recent recalls were clean and revision is keeping up.` : 'Revision is keeping up.' }
+    sustainable = heavy || weak ? { ok: false, text: heavy ? `${i.overdue} pages are overdue, over three days of revision. Slow new pages until that falls.` : `Only ${Math.round(i.cleanRate! * 100)}% of recent recalls were clean. New pages are outrunning retention.` } : i.overdue > i.reviseCapacity ? { ok: false, text: `${i.cleanRate !== null ? `${Math.round(i.cleanRate * 100)}% of recent recalls were clean, but ` : ''}${i.overdue} pages are overdue. Clear those before adding more.` } : { ok: true, text: i.cleanRate !== null ? `${Math.round(i.cleanRate * 100)}% of recent recalls were clean and revision is keeping up.` : 'Revision is keeping up.' }
   }
   const recovery: string[] = []
   if (course === 'slightly' || course === 'behind') {
