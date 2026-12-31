@@ -70,6 +70,6 @@ test('teacher: only a lesson verifies, history is kept, later corrections reopen
   await go(app, '/today'); await expect(app.getByRole('region', { name: 'Teacher' })).toContainText('Page 61')
 })
 test('plan: targets edited, kept, and study time applied', async ({ app }) => {
-  await go(app, '/plan'); await app.getByRole('button', { name: 'Change' }).click(); const d = app.getByRole('dialog'); await d.getByRole('button', { name: 'More: New pages' }).click(); await d.getByRole('button', { name: 'Save' }).click(); await expect(app.getByText('You set these targets yourself.')).toBeVisible(); await app.reload(); await expect(app.getByText('You set these targets yourself.')).toBeVisible()
+  await go(app, '/plan'); await app.getByRole('button', { name: 'Change' }).click(); const d = app.getByRole('dialog'); await d.getByRole('button', { name: 'More: New pages' }).click(); await d.getByRole('button', { name: 'Save' }).click(); await expect(app.getByText(/^Set by you, suggested/)).toBeVisible(); await app.reload(); await expect(app.getByText(/^Set by you, suggested/)).toBeVisible()
   await go(app, '/settings'); await app.getByRole('button', { name: /^Study time/ }).click(); await app.getByRole('dialog').getByRole('button', { name: 'Less: Friday' }).click(); await app.getByRole('dialog').getByRole('button', { name: /^Save/ }).click(); await toast(app, 'Study time saved'); await expect(app.getByRole('button', { name: /^Study time/ })).not.toContainText('assumption')
 })

@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { useApp } from '../ui/store'
 import { go } from '../ui/router'
-import { BackBar, Chev, Confirm, Empty, Seg, Sheet, failed, toast } from '../ui/kit'
+import { BackBar, Chev, Confirm, Empty, Seg, Sheet, failed, toast, Page } from '../ui/kit'
+import { scenes } from '../ui/Stage'
 import { LogSheet, passageLabel } from '../ui/LogSheet'
 import { undo } from '../db/repo'
 import { addDays, fmtFull, fmtLong, weekStart, fmtDay } from '../lib/dates'
@@ -24,9 +25,8 @@ export function Sessions({ day }: { day?: string }) {
   const a = useApp(), [open, setOpen] = useState<Session | null>(null), [add, setAdd] = useState(false), [by, setBy] = useState<'day' | 'week' | 'month'>('day'), [n, setN] = useState(30), list = day ? a.sessions.filter(s => s.date === day) : a.sessions
   const groups = useMemo(() => { const m = new Map<string, Session[]>(); for (const s of list) { const k = by === 'day' || day ? s.date : by === 'week' ? weekStart(s.date, a.settings.weekStartsOn) : s.date.slice(0, 7); (m.get(k) ?? m.set(k, []).get(k)!).push(s) } return [...m] }, [list, by, day, a.settings.weekStartsOn])
   const show = (s: Session) => (s.type === 'teacher' ? go(`/teacher/${s.id}`) : setOpen(s)), span = (k: string): [string, string] => (k.length === 7 ? [`${k}-01`, `${k}-31`] : by === 'week' && !day ? [k, addDays(k, 6)] : [k, k])
-  return <><BackBar><button className="link" style={{ padding: '0 8px' }} onClick={() => setAdd(true)} disabled={!!day && day > a.today}>Log a session</button></BackBar><h1 className="h1">{day ? fmtLong(day) : 'Session history'}</h1>
-    {!day && a.sessions.length > 0 && <><p className="lede">All time: <TotalsText t={a.ledger.total} />.</p><div style={{ margin: '16px 0 0' }}><Seg label="Group by" value={by} options={[['day', 'Daily'], ['week', 'Weekly'], ['month', 'Monthly']]} onChange={setBy} /></div></>}
+  return <Page scene={scenes.corner(0.7)} hero={<><BackBar><button className="link" style={{ padding: '0 8px' }} onClick={() => setAdd(true)} disabled={!!day && day > a.today}>Log a session</button></BackBar><h1 className="h1">{day ? fmtLong(day) : 'Session history'}</h1></>}>{!day && a.sessions.length > 0 && <><p className="lede">All time: <TotalsText t={a.ledger.total} />.</p><div style={{ margin: '16px 0 0' }}><Seg label="Group by" value={by} options={[['day', 'Daily'], ['week', 'Weekly'], ['month', 'Monthly']]} onChange={setBy} /></div></>}
     {groups.slice(0, n).map(([k, ss]) => { const [x, y] = span(k); return <section className="sec" style={{ marginTop: 26 }} key={k}><header style={{ marginBottom: 6, display: 'block' }}>{!day && <h2 className="h2">{k.length === 7 ? new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' }).format(new Date(`${k}-02`)) : by === 'week' ? `${fmtDay(k)} to ${fmtDay(addDays(k, 6))}` : fmtLong(k)}</h2>}<p className="small muted"><TotalsText t={totals(a.ledger, x, y)} /></p></header>{(by === 'day' || day) && ss.map(s => <SessionRow key={s.id} s={s} onOpen={() => show(s)} />)}</section> })}
     {groups.length > n && <button className="link" onClick={() => setN(n + 60)}>Show earlier</button>}{!list.length && <Empty title={day ? 'Nothing logged on this day' : 'No sessions yet'}>{day && day > a.today ? 'This day has not come yet.' : 'Sessions you log or recite are listed here, and can be edited or removed.'}</Empty>}
-    {open && <SessionSheet s={open} onClose={() => setOpen(null)} />}{add && <LogSheet init={day ? { date: day } : {}} onClose={() => setAdd(false)} />}</>
+    {open && <SessionSheet s={open} onClose={() => setOpen(null)} />}{add && <LogSheet init={day ? { date: day } : {}} onClose={() => setAdd(false)} />}</Page>
 }

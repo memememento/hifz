@@ -2,18 +2,31 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { undo } from '../db/repo'
 import { back } from './router'
+import { useScene, type Scene } from './Stage'
 import { GRADE_LABEL, STATUS_LABEL, type Baseline, type Grade, type PageRow, type Standing, type Status } from '../lib/types'
 
-const P = { today: <><circle cx="12" cy="12" r="4" className="fill" /><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4" /></>, plan: <><path d="M4 19V9M10 19V5M16 19v-7M21 19H3" /></>, quran: <path className="fill" d="M12 6.5C9.5 4.8 6.4 4.3 3 4.8V18c3.4-.5 6.500 0 9 1.700 2.500-1.700 5.600-2.200 9-1.700V4.800c-3.400-.5-6.500 0-9 1.700Zm0 0V19.700" />, revision: <><path d="M4 12a8 8 0 0 1 13.700-5.600L20 8.700M20 4v4.700h-4.700M20 12a8 8 0 0 1-13.700 5.600L4 15.300M4 20v-4.700h4.700" /></>, analytics: <path d="M3 17l5.500-6 4 3.500L21 6M21 11V6h-5" />, teacher: <><circle cx="12" cy="8" r="3.500" /><path d="M5 20c.6-4 3.300-6 7-6s6.400 2 7 6" /></>, sessions: <path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" />, settings: <path d="M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4" />, close: <path d="M6 6l12 12M18 6 6 18" />, more: <path d="M4 7h16M4 12h16M4 17h16" />, left: <path d="M14.500 5.500 8 12l6.500 6.500" />, right: <path d="m9.500 5.500 6.500 6.500-6.500 6.500" />, tarteel: <path d="M5 10v4M9 7v10M13 4v16M17 8v8M21 11v2" />, plus: <path d="M12 5v14M5 12h14" />, assess: <path d="M5 21V8M9.700 21v-8M14.300 21V4M19 21V11" /> }
+const P = {
+  today: <path fillRule="evenodd" className="fill" d="M12 1.500 14.900 5H19v4.100L22.500 12 19 14.900V19h-4.100L12 22.500 9.100 19H5v-4.100L1.500 12 5 9.100V5h4.100ZM12 8.200c-.9 0-3.800 2.900-3.800 3.800s2.900 3.800 3.800 3.800 3.800-2.900 3.800-3.800-2.900-3.800-3.800-3.800Z" />,
+  plan: <path fillRule="evenodd" className="fill" d="M3 21.500V11.200C3 6.500 8 4.800 12 1.500c4 3.300 9 5 9 9.700v10.300ZM7.200 18.500h9.600v-6.900c0-2.600-2.500-3.900-4.800-5.900-2.300 2-4.800 3.300-4.800 5.900Z" />,
+  quran: <path className="fill" d="M11 6.300C8.500 4.700 5.400 4.200 2 4.700v14c3.400-.5 6.500 0 9 1.600Zm2 0c2.500-1.600 5.600-2.100 9-1.600v14c-3.400-.5-6.500 0-9 1.600Z" />,
+  revision: <path strokeWidth={2.600} d="M4 12a8 8 0 0 1 13.700-5.600L20 8.700M20 3.500v5.200h-5.200M20 12a8 8 0 0 1-13.700 5.600L4 15.300M4 20.500v-5.200h5.200" />,
+  analytics: <path className="fill" d="M2.500 21.500v-6l2.500-2.600 2.500 2.600v6Zm7 0V9.900l2.500-2.600 2.500 2.600v11.600Zm7 0V4.600L19 2l2.500 2.600v16.900Z" />,
+  teacher: <><circle cx="12" cy="7.500" r="4.500" className="fill" /><path className="fill" d="M3.500 21.500c.5-5 3.900-7.500 8.500-7.500s8 2.500 8.500 7.500Z" /></>,
+sessions: <path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" />, settings: <path d="M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4" />, close: <path d="M6 6l12 12M18 6 6 18" />, more: <path d="M4 7h16M4 12h16M4 17h16" />, left: <path d="M14.500 5.500 8 12l6.500 6.500" />, right: <path d="m9.500 5.500 6.500 6.500-6.500 6.500" />, tarteel: <path d="M5 10v4M9 7v10M13 4v16M17 8v8M21 11v2" />, plus: <path d="M12 5v14M5 12h14" />, assess: <path strokeWidth={2.600} d="M5 21V8M9.700 21v-8M14.300 21V4M19 21V11" /> }
 export type IconName = keyof typeof P
 export const Icon = ({ name }: { name: IconName }) => <svg viewBox="0 0 24 24" aria-hidden="true">{P[name]}</svg>
 export const Chev = () => <span className="chev"><Icon name="right" /></span>
 
-export const Leaf = ({ s, row, style }: { s: Standing | Baseline; row?: PageRow; style?: React.CSSProperties }) => <i className={`leaf is-${s}${row?.evidence === 'self' ? ' self' : ''}`} style={style} aria-hidden="true" />
+export const Leaf = ({ s, row, style }: { s: Standing | Baseline; row?: PageRow; style?: React.CSSProperties }) => <i className={`leaf is-${s}${row?.evidence === 'self' ? ' self' : ''}${row?.verified ? ' v' : ''}`} style={style} aria-hidden="true" />
 export const statusText = (s: Standing, row?: PageRow) => (s === 'secure' ? (row?.evidence === 'teacher' ? 'Secure, teacher-verified' : row?.evidence === 'recall' ? 'Secure, shown by recall' : 'Secure, self-reported') : STATUS_LABEL[s])
-export const Key = () => <div className="key"><span><Leaf s="secure" />Secure</span><span><i className="leaf is-secure self" />Self-reported</span><span><Leaf s="learning" />Learning</span><span><Leaf s="forgotten" />Forgotten</span><span><Leaf s="unassessed" />Not assessed</span><span><Leaf s="new" />Not yet memorised</span></div>
+export const Key = () => <div className="key"><span><i className="leaf is-secure v" />Teacher-verified</span><span><Leaf s="secure" />Secure</span><span><i className="leaf is-secure self" />Self-reported</span><span><Leaf s="learning" />Learning</span><span><Leaf s="forgotten" />Forgotten</span><span><Leaf s="unassessed" />Not assessed</span><span><Leaf s="new" />Not yet memorised</span></div>
 
 export const Section = ({ title, aside, children, className = '' }: { title: string; aside?: ReactNode; children: ReactNode; className?: string }) => { const id = useId(); return <section className={`sec ${className}`} aria-labelledby={id}><header><h2 className="h2" id={id}>{title}</h2>{aside && <div className="aside">{aside}</div>}</header>{children}</section> }
+/** A screen: its heading on the night ground over the dome, then its content on the page that slides across. */
+export function Page({ hero, scene, about = null, deps = [], className = '', bare, children }: { hero: ReactNode; scene: Scene; about?: ReadonlySet<number> | null; deps?: unknown[]; className?: string; bare?: boolean; children?: ReactNode }) {
+  useScene(scene, about, deps)
+  return <><div className={`hero night ${className}`}>{hero}</div>{bare ? <div className="nightbody night">{children}</div> : <div className="leafbody">{children}</div>}</>
+}
 export const BackBar = ({ children, to, label = 'Back' }: { children?: ReactNode; to?: string; label?: string }) => <div className="top"><button className="back" onClick={() => back(to)}><Icon name="left" />{label}</button><span className="sp" />{children}</div>
 export const Empty = ({ title, children }: { title: string; children: ReactNode }) => <div className="empty"><b>{title}</b>{children}</div>
 
@@ -31,8 +44,8 @@ export const Grades = ({ value, onPick, hints = true }: { value?: Grade | null; 
 
 export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null), id = useId(), close = useRef(onClose); close.current = onClose
-  useEffect(() => { const d = ref.current!; if (!d.open) d.showModal(); document.documentElement.style.overflow = 'hidden'; dispatchEvent(new CustomEvent('hifz-sheet', { detail: 'open' })); return () => { document.documentElement.style.overflow = ''; d.close(); setTimeout(() => dispatchEvent(new Event('hifz-sheet'))) } }, [])
-  return createPortal(<dialog className="sheet" ref={ref} aria-labelledby={id} onCancel={e => { e.preventDefault(); close.current() }} onMouseDown={e => { if (e.target === ref.current) close.current() }}><header><h2 className="h2" id={id}>{title}</h2><button className="icon" aria-label="Close" onClick={() => close.current()}><Icon name="close" /></button></header><div className="body">{children}</div></dialog>, document.body)
+  useEffect(() => { const d = ref.current!; if (!d.open) d.showModal(); d.focus(); document.documentElement.style.overflow = 'hidden'; dispatchEvent(new CustomEvent('hifz-sheet', { detail: 'open' })); return () => { document.documentElement.style.overflow = ''; d.close(); setTimeout(() => dispatchEvent(new Event('hifz-sheet'))) } }, [])
+  return createPortal(<dialog tabIndex={-1} className="sheet" ref={ref} aria-labelledby={id} onCancel={e => { e.preventDefault(); close.current() }} onMouseDown={e => { if (e.target === ref.current) close.current() }}><header><h2 className="h2" id={id}>{title}</h2><button className="icon" aria-label="Close" onClick={() => close.current()}><Icon name="close" /></button></header><div className="body">{children}</div></dialog>, document.body)
 }
 export function Confirm({ title, body, action, danger, onYes, onClose }: { title: string; body: ReactNode; action: string; danger?: boolean; onYes: () => unknown; onClose: () => void }) {
   const [busy, set] = useState(false)

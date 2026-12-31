@@ -3,7 +3,7 @@ import { LADDER } from './engine'
 import { standing, type BaselineMap } from './baseline'
 import { totals, type Ledger } from './ledger'
 import { ALL_PAGES } from './quran'
-import type { PageRow, Session, Settings, Targets } from './types'
+import type { PageRow, Session, Settings, Targets, Why } from './types'
 
 export const DEFAULT_PACE = { new: 45, revise: 4, relearn: 20, assess: 4 }
 const median = (a: number[]) => { const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length ? (s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2) : 0 }
@@ -42,34 +42,34 @@ export const weeksBetween = (a: ISODate, b: ISODate) => Math.max(0, (daysBetween
 export const capacityMinutes = (s: Settings, from: ISODate, to: ISODate) => range(from, to).reduce((n, d) => n + (s.minutes[weekday(d)] ?? 0), 0)
 export interface PlanInput { settings: Settings; rows: PageRow[]; baseline: BaselineMap; ledger: Ledger; sessions: Session[]; start: ISODate; today: ISODate; pace?: typeof DEFAULT_PACE }
 
-export function suggestWeek(i: PlanInput): { targets: Targets; reasons: string[] } {
+export function suggestWeek(i: PlanInput): { targets: Targets; why: Why } {
   const { settings: s, rows, baseline: b, ledger: l, start } = i, pace = i.pace ?? DEFAULT_PACE
-  const from = maxDate(start, s.start), to = minDate(addDays(start, 6), s.end), reasons: string[] = []
-  if (from > to) return { targets: { new: 0, revise: 0, relearn: 0, assess: 0, teacher: 0 }, reasons: ['This week is outside your programme dates.'] }
+  const from = maxDate(start, s.start), to = minDate(addDays(start, 6), s.end), why: Why = {}
+  if (from > to) return { targets: { new: 0, revise: 0, relearn: 0, assess: 0, teacher: 0 }, why }
   const share = (daysBetween(from, to) + 1) / 7, cap = capacityMinutes(s, from, to), sc = scope(rows, b, l, s)
   const count = (st: string) => rows.filter(r => standing(r, b) === st).length
   // 1. Revision is budgeted before anything else.
   const demand = [...forecast(rows.filter(r => r.status !== 'forgotten'), b, from, to).values()].reduce((x, y) => x + y, 0)
   const room = Math.floor((cap * Math.max(0.3, s.revisionShare)) / pace.revise), revise = Math.min(demand, room); let left = cap - revise * pace.revise
-  if (demand > room) reasons.push(`${demand} reviews fall due, more than fits. The ${revise} most urgent are planned and the rest wait their turn.`)
-  else if (demand) reasons.push(`${demand} reviews fall due this week. Their time is set aside first.`)
+  if (demand > room) why.revise = `${demand} due, most urgent first`
+  else if (demand) why.revise = 'Everything due this week'
   // 2. Relearning what has slipped, then reassessing what is only remembered historically.
   const lost = count('forgotten'), relearn = Math.min(lost, Math.max(lost ? 1 : 0, Math.floor(Math.min(cap * 0.25, left) / pace.relearn))); left -= relearn * pace.relearn
-  if (lost) reasons.push(`${lost} forgotten page${lost === 1 ? '' : 's'} need relearning. ${relearn === lost ? 'All are' : `${relearn} ${relearn === 1 ? 'is' : 'are'}`} planned.`)
+  if (lost) why.relearn = relearn === lost ? 'Every forgotten page' : `${lost} forgotten in all`
   const waiting = count('unassessed'), horizon = Math.max(3, 10 - Math.floor(daysBetween(s.start, from) / 7))
   const assess = Math.max(0, Math.min(waiting, Math.ceil((waiting / horizon) * share), Math.floor(Math.min(cap * 0.25, left) / pace.assess))); left -= assess * pace.assess
-  if (waiting) reasons.push(`${waiting} previously memorised pages have not been reassessed. ${assess} a week clears them steadily.`)
+  if (waiting) { const n = assess ? Math.ceil(waiting / assess) : 0; why.assess = `${waiting} left to test${n > 1 ? `, about ${n} weeks` : ''}` }
   // 3. New memorisation takes the time that remains, bounded by what recent weeks show is realistic.
   const weeksLeft = Math.max(share, weeksBetween(from, s.end)), required = (sc.left / weeksLeft) * share
   const past = [1, 2, 3, 4].map(n => addDays(start, -7 * n)).filter(d => d >= weekStart(s.start, s.weekStartsOn)).map(d => totals(l, d, addDays(d, 6)).new)
   const recent = past.length >= 2 ? past.reduce((a, c) => a + c, 0) / past.length : null
   const ramp = recent === null ? Infinity : Math.max(recent * 1.25, recent + 2) * share, time = Math.max(0, left) / pace.new
   let fresh = Math.min(required * 1.05, time, ramp, sc.left)
-  if (demand > room * 1.5 && fresh > 1) { fresh *= 0.6; reasons.push('New memorisation is reduced until the revision backlog shrinks.') }
-  else if (ramp < required && ramp <= time) reasons.push(`Reaching your goal would need ${pagesText(required)} new pages this week. Recent weeks averaged ${pagesText(recent!)}, so the plan steps up gradually instead.`)
-  else if (time < required) reasons.push(`Your study time leaves room for about ${pagesText(time)} new pages. The goal alone would ask for ${pagesText(required)}.`)
-  else if (sc.left) reasons.push(`${pagesText(fresh)} new pages keeps you on course for ${fmtEnd(s.end)}.`)
-  return { targets: { new: half(fresh), revise, relearn, assess, teacher: share < 0.5 ? 1 : 3 }, reasons }
+  if (demand > room * 1.5 && fresh > 1) { fresh *= 0.6; why.new = 'Held back while revision catches up' }
+  else if (ramp < required && ramp <= time) why.new = `Building up from ${pagesText(recent!)} a week, goal needs ${pagesText(required)}`
+  else if (time < required) why.new = `All your study time allows, goal needs ${pagesText(required)}`
+  else if (sc.left) why.new = `On course for ${fmtEnd(s.end)}`
+  return { targets: { new: half(fresh), revise, relearn, assess, teacher: share < 0.5 ? 1 : 3 }, why }
 }
 const pagesText = (n: number) => { const h = half(n); return h % 1 ? `${Math.floor(h) || ''}½` : String(h) }
 const fmtEnd = (d: ISODate) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(d + 'T00:00:00Z'))
@@ -78,7 +78,7 @@ export type Course = 'before' | 'ahead' | 'on' | 'slightly' | 'behind' | 'comple
 export const COURSE_LABEL: Record<Course, string> = { before: 'Not started', ahead: 'Ahead of schedule', on: 'On schedule', slightly: 'Slightly behind', behind: 'Significantly behind', complete: 'Goal reached', ended: 'Programme ended' }
 export interface Projection {
   course: Course; expected: number; lagWeeks: number; pace: number | null; required: number; weeksLeft: number; finish: ISODate | null; byEnd: number | null
-  explanation: string; sustainable: { ok: boolean; text: string } | null; recovery: string[] }
+  explanation: string; sustainable: { ok: boolean; text: string } | null; recovery: { do: string; why: string }[] }
 export function project(i: { settings: Settings; rows: PageRow[]; baseline: BaselineMap; ledger: Ledger; today: ISODate; overdue: number; cleanRate: number | null; reviseCapacity: number }): Projection {
   const { settings: s, ledger: l, today } = i, sc = scope(i.rows, i.baseline, l, s)
   const totalDays = daysBetween(s.start, s.end) + 1, gone = Math.min(totalDays, Math.max(0, daysBetween(s.start, today))), perWeek = (sc.goal / totalDays) * 7
@@ -92,24 +92,22 @@ export function project(i: { settings: Settings; rows: PageRow[]; baseline: Base
   const finish = pace && sc.left ? addDays(today, Math.ceil((sc.left / pace) * 7)) : null, byEnd = pace !== null ? Math.min(sc.goal, sc.done + pace * weeksLeft) : null
   const course: Course = sc.goal > 0 && sc.left < 0.01 ? 'complete' : today < s.start ? 'before' : today > s.end ? 'ended' : lagWeeks >= 0.75 ? 'ahead' : lagWeeks > -0.75 || gone < 7 ? 'on' : lagWeeks > -2 ? 'slightly' : 'behind'
   const p = pagesText, gap = Math.abs(sc.done - expected)
-  const explanation = course === 'before' ? `Starts ${fmtEnd(s.start)}. ${p(sc.left)} pages over ${Math.round(weeksLeft)} weeks is ${p(required)} a week.`
-    : course === 'complete' ? 'Every page in your goal has been memorised. Revision now carries the programme.'
-    : course === 'ended' ? `The programme ended with ${p(sc.done)} of ${p(sc.goal)} pages memorised.`
-    : gap < 0.5 ? `${p(sc.done)} pages memorised, which is where an even pace would have you.`
-    : `${p(sc.done)} pages memorised. An even pace would be ${p(expected)} by now, so you are ${p(gap)} pages ${sc.done > expected ? 'ahead' : 'behind'}.`
+  const explanation = course === 'before' ? `${p(sc.left)} pages, about ${p(required)} a week`
+    : course === 'complete' ? 'Every page in your goal is memorised'
+    : course === 'ended' ? `${p(sc.done)} of ${p(sc.goal)} pages memorised`
+    : gap < 0.5 ? `${p(sc.done)} pages memorised, level with an even pace`
+    : `${p(sc.done)} pages memorised, ${p(gap)} ${sc.done > expected ? 'ahead of' : 'behind'} an even pace`
   let sustainable: Projection['sustainable'] = null
   if (i.cleanRate !== null || i.overdue) {
     const heavy = i.overdue > i.reviseCapacity * 3, weak = i.cleanRate !== null && i.cleanRate < 0.7
     sustainable = heavy || weak ? { ok: false, text: heavy ? `${i.overdue} pages are overdue, over three days of revision. Slow new pages until that falls.` : `Only ${Math.round(i.cleanRate! * 100)}% of recent recalls were clean. New pages are outrunning retention.` } : i.overdue > i.reviseCapacity ? { ok: false, text: `${i.cleanRate !== null ? `${Math.round(i.cleanRate * 100)}% of recent recalls were clean, but ` : ''}${i.overdue} pages are overdue. Clear those before adding more.` } : { ok: true, text: i.cleanRate !== null ? `${Math.round(i.cleanRate * 100)}% of recent recalls were clean and revision is keeping up.` : 'Revision is keeping up.' }
   }
-  const recovery: string[] = []
+  const recovery: Projection['recovery'] = []
   if (course === 'slightly' || course === 'behind') {
     const safe = Math.max(pace ?? 0, 0.5) * 1.2
-    recovery.push(`${p(sc.left)} pages remain over ${Math.round(weeksLeft * 10) / 10} weeks.`)
-    recovery.push('Revision time stays protected. Missed new pages are not added to next week.')
-    if (pace !== null) recovery.push(required <= safe ? `Raising your pace from ${p(pace)} to ${p(required)} pages a week closes the gap by the end date.` : `Closing the gap would take ${p(required)} pages a week against a recent ${p(pace)}. At a sustainable ${p(safe)} you would reach ${p(Math.min(sc.goal, sc.done + safe * weeksLeft))} of ${p(sc.goal)} pages by ${fmtEnd(s.end)}.`)
-    else recovery.push(`An even spread from here is ${p(required)} pages a week.`)
-    if (i.overdue) recovery.push(`Clear the ${i.overdue} overdue pages first. They cost least to save now.`)
+    if (i.overdue) recovery.push({ do: `Clear ${i.overdue} overdue page${i.overdue === 1 ? '' : 's'} first`, why: 'They cost least to save now' })
+    recovery.push(pace === null ? { do: `Aim for ${p(required)} new pages a week`, why: `An even spread to ${fmtEnd(s.end)}` } : required <= safe ? { do: `Go from ${p(pace)} to ${p(required)} new pages a week`, why: `Closes the gap by ${fmtEnd(s.end)}` } : { do: `Build up to ${p(safe)} new pages a week`, why: `Reaches ${p(Math.min(sc.goal, sc.done + safe * weeksLeft))} of ${p(sc.goal)} by ${fmtEnd(s.end)}. All of them would take ${p(required)} a week` })
+    recovery.push({ do: 'Let missed pages go', why: 'They are not added to next week' })
   }
   return { course, expected, lagWeeks, pace, required, weeksLeft, finish, byEnd, explanation, sustainable, recovery }
 }

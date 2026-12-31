@@ -12,6 +12,8 @@ const attrs = (tag) => [...xml.matchAll(new RegExp(`<${tag} ([^>]*?)/>`, 'g'))].
   Object.fromEntries([...m[1].matchAll(/(\w+)="([^"]*)"/g)].map(a => [a[1], a[2]])))
 const tSuras = attrs('sura').filter(s => s.ayas), tJuz = attrs('juz'), tRub = attrs('quarter'), tPage = attrs('page')
 const chapters = JSON.parse(await src('chapters.json')).chapters
+// Four surah names in the source put the hamza where standard spelling does not. Ayah text is never altered.
+const SPELLING = { 'ابراهيم': 'إبراهيم', 'الانسان': 'الإنسان', 'الإنفطار': 'الانفطار', 'الإنشقاق': 'الانشقاق' }
 assert(tSuras.length === 114 && chapters.length === 114, '114 surahs'); assert(tJuz.length === 30, '30 juz')
 assert(tRub.length === 240, '240 hizb quarters'); assert(tPage.length === 604, '604 pages')
 
@@ -89,7 +91,7 @@ for (const [id, t] of text) assert(re.get(id) === t, `text of ayah ${id} not ver
 const names = { 3: 'Aal Imran', 20: 'Ta-Ha', 21: 'Al-Anbiya', 29: 'Al-Ankabut', 42: 'Ash-Shura', 61: 'As-Saff', 93: 'Ad-Duha' }
 const surahs = tSuras.map((s, i) => { const id = i + 1, a = offset[i] + 1, z = offset[i] + +s.ayas
   assert(chapters[i].pages[0] === locate(pageStart, a) && chapters[i].pages[1] === locate(pageStart, z), `surah ${id} page span`)
-  return { id, ar: chapters[i].name_arabic, name: (names[id] ?? chapters[i].name_simple).replace(/'/g, '’'), meaning: chapters[i].translated_name.name, ayahs: +s.ayas, start: offset[i], from: locate(pageStart, a), to: locate(pageStart, z), type: s.type } })
+  return { id, ar: SPELLING[chapters[i].name_arabic] ?? chapters[i].name_arabic, name: (names[id] ?? chapters[i].name_simple).replace(/'/g, '’'), meaning: chapters[i].translated_name.name, ayahs: +s.ayas, start: offset[i], from: locate(pageStart, a), to: locate(pageStart, z), type: s.type } })
 await mkdir(path.join(root, 'src/data'), { recursive: true }); await mkdir(path.join(root, 'public/quran'), { recursive: true })
 await writeFile(path.join(root, 'src/data/quran-index.json'), JSON.stringify({ source: 'Tanzil metadata 1.0 (CC BY), cross-checked with Quran.com API v4', surahs, pageStart, juzStart, rubStart, words: wordCount }))
 await writeFile(path.join(root, 'public/quran/pages.json'), JSON.stringify({ notice: 'Tanzil Quran Text (Uthmani, Version 1.1). Copyright (C) 2007-2026 Tanzil Project. License: Creative Commons Attribution 3.0. Text is verbatim and must not be changed. https://tanzil.net', basmala, pages: outPages }))

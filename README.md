@@ -55,6 +55,8 @@ Any static host works, at a domain root or in a sub-folder. `.github/workflows/d
 
 React, TypeScript and Vite, with IndexedDB storage through Dexie and hand-drawn SVG charts.
 
+The dome behind every screen is `src/ui/dome.ts`, one WebGL shader with no library. Each of the 604 tiles is a page, coloured by its status. `src/ui/Stage.tsx` moves the camera between scenes, links it to scrolling and touch, and draws only while something is moving. Where WebGL is unavailable a plain canvas version is drawn instead, and with Reduce Motion on, the camera jumps rather than flies. After changing the icon, run `CHANNEL=chrome node scripts/build-icons.mjs`.
+
 | Folder | Holds |
 | --- | --- |
 | `src/lib` | Rules with no interface: Qur'an lookups, revision engine, queue, planner, analytics, Tarteel reader |
@@ -67,4 +69,4 @@ See [docs/DATA-MODEL.md](docs/DATA-MODEL.md) for what is stored and how.
 
 ## Sources
 
-Text: Tanzil Project, Uthmani 1.1, unchanged, CC BY 3.0, https://tanzil.net. Line layout: Quran.com, 604-page Madinah Mushaf. Both are compared ayah by ayah whenever the data is rebuilt. The newer Madinah printing places 56 ayahs on a neighbouring page. Fonts: Amiri, Amiri Quran and Hanken Grotesk, SIL Open Font Licence.
+Text: Tanzil Project, Uthmani 1.1, unchanged, CC BY 3.0, https://tanzil.net. Line layout: Quran.com, 604-page Madinah Mushaf. Both are compared ayah by ayah whenever the data is rebuilt. The newer Madinah printing places 56 ayahs on a neighbouring page. Fonts: Amiri Quran and Fustat, SIL Open Font Licence. Four surah names are respelled to the standard hamza; ayah text is never altered.

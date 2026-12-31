@@ -28,7 +28,8 @@ export interface PageRow {
   verified: ISODate | null; outcome: Outcome | null
 }
 export interface Targets { new: number; revise: number; relearn: number; assess: number; teacher: number }
-export interface WeekPlan { start: ISODate; targets: Targets; suggested: Targets; reasons: string[]; edited: boolean; createdAt: string }
+export type Why = Partial<Record<keyof Targets, string>>
+export interface WeekPlan { start: ISODate; targets: Targets; suggested: Targets; /** A few words beside each target saying where it came from. Weeks saved by older versions have none. */ why?: Why; edited: boolean; createdAt: string }
 export interface Settings {
   start: ISODate; end: ISODate; weekStartsOn: number; minutes: number[]; minutesSet: boolean
   goalPages: number | null; order: 'mushaf' | 'reverse'; nextPage: number | null

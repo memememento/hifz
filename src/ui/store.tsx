@@ -36,7 +36,7 @@ function useCompute() {
     return { pace, counts: c, scope: sc, capacity, queue, projection, clean, week, input, lesson, assignment, assess: assessable(rows, baseline), weekDone: totals(ledger, week, addDays(week, 6)), doneToday }
   }, [ready, settings, rows, reviews, sessions, baseline, ledger, signals, today])
   const stored = weeks?.find(w => w.start === derived?.week)
-  const plan = useMemo<WeekPlan | null>(() => { if (!derived) return null; if (stored) return stored; const s = suggestWeek(derived.input); return { start: derived.week, targets: s.targets, suggested: s.targets, reasons: s.reasons, edited: false, createdAt: '' } }, [derived, stored])
+  const plan = useMemo<WeekPlan | null>(() => { if (!derived) return null; if (stored) return stored; const s = suggestWeek(derived.input); return { start: derived.week, targets: s.targets, suggested: s.targets, why: s.why, edited: false, createdAt: '' } }, [derived, stored])
   // The week's plan is fixed when the week begins, so progress is measured against something stable.
   useEffect(() => { if (plan && !stored && settings && today >= settings.start && today <= settings.end) void repo.saveWeek({ ...plan, createdAt: new Date().toISOString() }) }, [plan, stored, settings, today])
   if (!ready || !derived || !plan) return null

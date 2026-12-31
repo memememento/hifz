@@ -9,7 +9,7 @@ export default defineConfig({
   plugins: [react(), { name: 'splash', transformIndexHtml: h => h.replace('<!--splash-->', readFileSync('scripts/splash.html', 'utf8')) },
     VitePWA({
       registerType: 'prompt', injectRegister: false, includeAssets: ['icons/*'],
-      manifest: { id: './', name: 'Hifz', short_name: 'Hifz', description: 'A private Qur’an memorisation and revision companion.', lang: 'en', start_url: './', scope: './', display: 'standalone', orientation: 'any', background_color: '#F6F2E9', theme_color: '#F6F2E9', categories: ['education', 'lifestyle'],
+      manifest: { id: './', name: 'Hifz', short_name: 'Hifz', description: 'A private Qur’an memorisation and revision companion.', lang: 'en', start_url: './', scope: './', display: 'standalone', orientation: 'any', background_color: '#05221A', theme_color: '#05221A', categories: ['education', 'lifestyle'],
         icons: [{ src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' }, { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' }, { src: 'icons/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }] },
       workbox: { globPatterns: ['**/*.{js,css,html,woff2,json,svg}', 'icons/*.png'], maximumFileSizeToCacheInBytes: 4e6, navigateFallback: 'index.html', cleanupOutdatedCaches: true },
     })],

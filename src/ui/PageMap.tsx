@@ -54,7 +54,7 @@ export function Peek({ page, onClose }: { page: number; onClose: () => void }) {
   const a = useApp(), r = a.rows[page - 1], st = standing(r, a.baseline)
   const pick = async (s: Status) => { try { const op = await setStatus([page], { status: s }); toast(`Page ${page}: ${STATUS_LABEL[s].toLowerCase()}`, op); onClose() } catch (e) { failed(e) } }
   return <Sheet title={`Page ${page}`} onClose={onClose}><div className="stack t">
-    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, alignItems: 'center' }}><div><div className="strong">{segments(page).map(s => `${s.surah.name} ${segLabel(s)}`).join(', ')}</div><div className="small muted">Juz {juzOfPage(page)}. {statusText(st, r)}{r.due ? `, due ${relative(r.due, a.today)}` : ''}.</div></div><Leaf s={st} row={r} style={{ width: 24, height: 34 }} /></div>
+    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, alignItems: 'center' }}><div><div className="strong">{segments(page).map(s => `${s.surah.name} ${segLabel(s)}`).join(', ')}</div><div className="small muted">Juz {juzOfPage(page)}. {statusText(st, r)}{r.due ? `, due ${relative(r.due, a.today)}` : ''}.</div></div><Leaf s={st} row={r} style={{ width: 42 }} /></div>
     <StatusPicker value={st === 'new' ? null : r.status} onPick={pick} />
     <a className="row" href={`#/page/${page}`} onClick={onClose}><span className="grow t">Open page</span><Chev /></a></div></Sheet>
 }

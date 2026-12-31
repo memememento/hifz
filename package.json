@@ -13,8 +13,7 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
-    "@fontsource-variable/hanken-grotesk": "^6.0.2",
-    "@fontsource/amiri": "^6.0.1",
+    "@fontsource-variable/fustat": "^6.0.1",
     "@fontsource/amiri-quran": "^6.0.1",
     "dexie": "^4.4.7",
     "dexie-react-hooks": "^4.4.0",
