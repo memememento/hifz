@@ -29,7 +29,7 @@ export interface PageRow {
 }
 export interface Targets { new: number; revise: number; relearn: number; assess: number; teacher: number }
 export type Why = Partial<Record<keyof Targets, string>>
-export interface WeekPlan { start: ISODate; targets: Targets; suggested: Targets; /** A few words beside each target saying where it came from. Weeks saved by older versions have none. */ why?: Why; edited: boolean; createdAt: string }
+export interface WeekPlan { start: ISODate; targets: Targets; suggested: Targets; /** A few words beside each target saying where it came from. Weeks saved by older versions have none. */ why?: Why; /** A page the user chose to start from, for this week only. */ focus?: number; edited: boolean; createdAt: string }
 export interface Settings {
   start: ISODate; end: ISODate; weekStartsOn: number; minutes: number[]; minutesSet: boolean
   goalPages: number | null; order: 'mushaf' | 'reverse'; nextPage: number | null
@@ -45,5 +45,5 @@ export interface TMistake { key: string; importIds: string[]; session: string | 
 export const STATUS_LABEL: Record<Standing, string> = { secure: 'Secure', learning: 'Learning', forgotten: 'Forgotten', unassessed: 'Not assessed', new: 'Not yet memorised' }
 export const BASELINE_LABEL: Record<Baseline, string> = { full: 'Fully memorised', partial: 'Partially memorised', none: 'Not memorised', unknown: 'Awaiting confirmation' }
 export const GRADE_LABEL: Record<Grade, string> = { excellent: 'Excellent', good: 'Good', difficult: 'Difficult', forgotten: 'Forgotten' }
-export const TYPE_LABEL: Record<SessionType, string> = { new: 'New memorisation', revision: 'Revision', relearn: 'Relearning', assessment: 'Assessment', teacher: 'Teacher session' }
+export const TYPE_LABEL: Record<SessionType, string> = { new: 'New memorisation', revision: 'Revision', relearn: 'Relearning', assessment: 'Test of old pages', teacher: 'Teacher session' }
 export const OUTCOME_LABEL: Record<Outcome, string> = { verified: 'Verified', corrections: 'Minor corrections', again: 'Present again' }

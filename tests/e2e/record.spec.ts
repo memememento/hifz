@@ -71,5 +71,18 @@ test('teacher: only a lesson verifies, history is kept, later corrections reopen
 })
 test('plan: targets edited, kept, and study time applied', async ({ app }) => {
   await go(app, '/plan'); await app.getByRole('button', { name: 'Change' }).click(); const d = app.getByRole('dialog'); await d.getByRole('button', { name: 'More: New pages' }).click(); await d.getByRole('button', { name: 'Save' }).click(); await expect(app.getByText(/^Set by you, suggested/)).toBeVisible(); await app.reload(); await expect(app.getByText(/^Set by you, suggested/)).toBeVisible()
-  await go(app, '/settings'); await app.getByRole('button', { name: /^Study time/ }).click(); await app.getByRole('dialog').getByRole('button', { name: 'Less: Friday' }).click(); await app.getByRole('dialog').getByRole('button', { name: /^Save/ }).click(); await toast(app, 'Study time saved'); await expect(app.getByRole('button', { name: /^Study time/ })).not.toContainText('assumption')
+  await go(app, '/settings'); await app.getByRole('button', { name: /^Study time/ }).click(); await app.getByRole('dialog').getByRole('button', { name: 'Less: Weekdays' }).click(); await app.getByRole('dialog').getByRole('radio', { name: 'Each day' }).click(); await app.getByRole('dialog').getByRole('button', { name: 'Less: Friday' }).click(); await app.getByRole('dialog').getByRole('button', { name: /^Save/ }).click(); await toast(app, 'Study time saved'); await expect(app.getByRole('button', { name: /^Study time/ })).not.toContainText('assumption')
+})
+test('plan: each day names its passage, and logging it moves the plan on', async ({ app }) => {
+  await go(app, '/plan'); const first = app.locator('.dcard.lead'); await expect(first).toContainText('Today'); await expect(first).toContainText(/An-Nisa, ayahs 1–\d+/); await expect(first).toContainText(/page 77|Pages 77/)
+  for (const d of await app.locator('.dcard:not(.past)').all()) await expect(d).toContainText(/An-Nisa/)
+  await first.click(); await app.getByRole('dialog').getByRole('link', { name: /An-Nisa/ }).first().click(); await expect(app.getByRole('heading', { level: 1 })).toHaveText('Memorise page 77'); await app.getByRole('button', { name: 'Log as memorised' }).click(); await app.getByRole('dialog').getByRole('button', { name: 'Save session' }).click(); await toast(app, 'Session saved')
+  await go(app, '/plan'); await expect(first).toContainText('Done:'); await expect(first).not.toContainText('ayahs 1–'); await expect(app.locator('.dcard').nth(1)).toContainText('Revise')
+})
+test('plan: another surah for this week only, then the usual order', async ({ app }) => {
+  await go(app, '/plan'); await app.getByRole('button', { name: 'Choose surah' }).click(); const d = app.getByRole('dialog'); await d.getByLabel('Surah', { exact: true }).selectOption('20'); await expect(d).toContainText('This week becomes'); await d.getByRole('button', { name: 'Save' }).click(); await expect(app.locator('.dcard.lead')).toContainText('Ta-Ha, ayahs 1–')
+  await expect(app.getByRole('region', { name: 'Next week' })).toContainText('An-Nisa'); await app.reload(); await expect(app.locator('.dcard.lead')).toContainText('Ta-Ha'); await go(app, '/today'); await expect(app.getByRole('region', { name: 'Memorise' })).toContainText('Ta-Ha')
+  await app.clock.setFixedTime(new Date('2027-01-15T09:00:00')); await app.reload(); await go(app, '/plan'); await expect(app.locator('.dcard.lead')).toContainText('An-Nisa')
+  await app.getByRole('button', { name: 'Choose surah' }).click(); await d.getByLabel('Surah', { exact: true }).selectOption('20'); await d.getByRole('radio', { name: 'From now on' }).click(); await d.getByRole('button', { name: 'Save' }).click(); await expect(app.getByRole('region', { name: 'Next week' })).toContainText('Ta-Ha')
+  await app.getByRole('button', { name: 'Choose surah' }).click(); await d.getByRole('button', { name: 'Usual order' }).click(); await expect(app.locator('.dcard.lead')).toContainText('An-Nisa')
 })

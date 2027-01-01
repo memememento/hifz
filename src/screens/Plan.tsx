@@ -4,36 +4,41 @@ import { Chev, Page, Section, Sheet, Step, toast } from '../ui/kit'
 import { scenes } from '../ui/Stage'
 import { CourseLine, KINDS, WeekBars, plural } from './Today'
 import { saveWeek } from '../db/repo'
-import { addDays, daysBetween, fmtDay, fmtFull, fmtWeekday, range, relative, weekday, weekStart } from '../lib/dates'
+import { addDays, daysBetween, fmtDay, fmtFull, range, relative, weekStart } from '../lib/dates'
 import { pages, totals } from '../lib/ledger'
-import { forecast, suggestWeek } from '../lib/planner'
+import { scope, suggestWeek } from '../lib/planner'
+import { ahead, spanPages, spanTitle, spans, take } from '../lib/agenda'
+import { seq } from '../lib/quran'
+import { ChooseSurah, Days } from '../ui/Days'
 import type { Targets, Why } from '../lib/types'
 
 export function Plan() {
-  const a = useApp(), { plan, settings: s, today, projection: p } = a, [edit, setEdit] = useState(false), end = addDays(a.week, 6)
+  const a = useApp(), { plan, settings: s, today, projection: p } = a, [edit, setEdit] = useState(false), [pick, setPick] = useState(false), end = addDays(a.week, 6)
   const latest = useMemo(() => suggestWeek({ ...a.input, start: a.week }), [a.input, a.week]), nextStart = addDays(a.week, 7), next = useMemo(() => suggestWeek({ ...a.input, start: nextStart }), [a.input, nextStart])
   const changed = (Object.keys(latest.targets) as (keyof Targets)[]).some(k => Math.abs(latest.targets[k] - plan.targets[k]) > (k === 'revise' ? 5 : 1)), past = a.weeks.filter(w => w.start < a.week).sort((x, y) => (x.start < y.start ? 1 : -1))
-  const due = forecast(a.rows.filter(r => r.status !== 'forgotten'), a.baseline, today > a.week ? today : a.week, end), study = range(a.week, end).filter(d => d <= s.end), open = study.filter(d => d >= today && s.minutes[weekday(d)] > 0), left = Math.max(0, plan.targets.new - a.weekDone.new)
+  const study = range(a.week, end).filter(d => d >= s.start && d <= s.end)
+  // Where next week would begin: the usual order, without what this week already holds.
+  const coming = useMemo(() => { const mine = new Set(a.days.flatMap(d => d.fresh.flatMap(x => seq(x.from, x.to)))), ids = ahead(scope(a.rows, a.baseline, a.ledger, s).nextPages, a.rows, a.baseline, a.ledger).filter(i => !mine.has(i)); return spans(ids.slice(0, take(ids, 0, next.targets.new).end)) }, [a.days, a.rows, a.baseline, a.ledger, s, next])
   // A target the user changed says so. A week saved without captions borrows today's, but only where the number still agrees.
-  const why: Why = Object.fromEntries((Object.keys(plan.targets) as (keyof Targets)[]).map(k => [k, plan.targets[k] !== plan.suggested[k] ? `Set by you, suggested ${pages(plan.suggested[k])}` : plan.why ? plan.why[k] : latest.targets[k] === plan.targets[k] ? latest.why[k] : undefined]))
+  const why: Why = Object.fromEntries((Object.keys(plan.targets) as (keyof Targets)[]).map(k => [k, plan.targets[k] !== plan.suggested[k] ? `Set by you, suggested ${pages(plan.suggested[k])}` : reword(plan.why?.[k]) ?? (k === 'teacher' || latest.targets[k] === plan.targets[k] ? latest.why[k] : undefined)]))
   const replan = async () => { await saveWeek({ ...plan, targets: latest.targets, suggested: latest.targets, why: latest.why, edited: false, createdAt: new Date().toISOString() }); toast('Week recalculated') }
   return <><Page className="planhero" scene={scenes.ceiling(0.4)} hero={<><h1 className="h1" style={{ paddingTop: 12 }}>{today < s.start ? 'Your first week' : 'This week'}</h1><p className="lede">{fmtDay(a.week)} to {fmtDay(end)}</p><Arcade /></>}>
     <div className="cols"><div>
-      <Section title="Targets" aside={<button className="inl" onClick={() => setEdit(true)}>Change</button>}>{Object.values(plan.targets).some(Boolean) ? <WeekBars targets={plan.targets} done={a.weekDone} why={why} /> : <p className="muted">Nothing planned for these dates.</p>}
+      <Section title="Day by day" aside={<button className="inl" onClick={() => setPick(true)}>Choose surah</button>}>{study.length ? <Days week={study} /> : <p className="muted">Nothing planned for these dates.</p>}</Section>
+      <Section title="The week in total" aside={<button className="inl" onClick={() => setEdit(true)}>Change</button>}><WeekBars targets={plan.targets} done={a.weekDone} why={why} />
         {changed && today >= a.week && <div className="note g" style={{ marginTop: 14 }}><p>Things have moved since this plan was made. A fresh one would be {pages(latest.targets.new)} new and {latest.targets.revise} revision pages.</p><button className="link" onClick={replan}>Recalculate the week</button></div>}</Section>
-      <Section title="Day by day"><div className="days">{study.map(d => { const t = totals(a.ledger, d, d), gone = d < today, rest = s.minutes[weekday(d)] === 0, share = open.includes(d) ? Math.round((left / open.length) * 2) / 2 : 0
-        const did = KINDS.filter(k => t[k.k] > 0).map(k => `${pages(t[k.k])} ${k.label.toLowerCase()}`); const will = [share > 0 && `${pages(share)} new`, (due.get(d) ?? 0) > 0 && `${due.get(d)} due for revision`].filter(Boolean)
-        return <a key={d} className="row" href={`#/sessions?day=${d}`} style={{ margin: 0, ...(gone ? { color: 'var(--ink-2)' } : d === today ? { boxShadow: 'inset 0 0 0 2.5px var(--gold)' } : {}) }}><span style={{ width: 48, lineHeight: 1.1 }}><b className="pno" style={{ display: 'block' }}>{+d.slice(8)}</b><span className="tiny muted">{fmtWeekday(d)}</span></span><span className="grow small">{did.length ? did.join(', ') : gone ? 'Nothing logged' : rest ? 'Rest day' : will.length ? will.join(', ') : 'Open'}{d === today && did.length > 0 && will.length > 0 && <span className="muted"> · to do: {will.join(', ')}</span>}</span>{d === today && <span className="tiny strong greent">Today</span>}</a> })}</div></Section>
     </div><div>
       <Section title="The whole programme"><CourseLine />
         <dl className="facts" style={{ marginTop: 14 }}><dt>Memorised so far</dt><dd>{pages(a.scope.done)} of {pages(a.scope.goal)} pages</dd><dt>Needed from here</dt><dd>{pages(p.required)} a week</dd><dt>Your usual week</dt><dd>{p.pace === null ? 'Known after two weeks' : `${pages(p.pace)} pages`}</dd><dt>At that pace</dt><dd>{p.pace === null ? 'Not enough data yet' : p.finish ? (p.finish <= s.end ? `Done by ${fmtFull(p.finish)}` : `${pages(p.byEnd!)} pages by ${fmtDay(s.end)}`) : p.pace === 0 ? 'No new pages lately' : 'Complete'}</dd></dl>
         {p.sustainable && <p className={`note ${p.sustainable.ok ? 'g' : ''}`} style={{ marginTop: 14 }}>{p.sustainable.text}</p>}
         <a className="row" href="#/settings" style={{ marginTop: 14 }}><span className="grow"><span className="t">Dates, goal and study time</span><span className="s" style={{ display: 'block' }}>{s.minutesSet ? `${Math.round(s.minutes.reduce((x, y) => x + y, 0) / 6) / 10} hours a week` : 'Assuming two hours a day'}</span></span><Chev /></a></Section>
       {p.recovery.length > 0 && <Section title="Getting back on course"><ol className="steps">{p.recovery.map(r => <li key={r.do}><b>{r.do}</b><small>{r.why}</small></li>)}</ol></Section>}
-      {nextStart <= s.end && <Section title="Next week" aside="Provisional"><dl className="facts">{KINDS.filter(k => next.targets[k.k]).map(k => <Fragment key={k.k}><dt>{k.label}</dt><dd>{pages(next.targets[k.k])} pages</dd></Fragment>)}</dl></Section>}
+      {nextStart <= s.end && <Section title="Next week" aside="Provisional">{next.targets.new > 0 && coming.map(x => <div className="row" key={x.from} style={{ marginBottom: 8 }}><span className="grow"><span className="t">{spanTitle(x)}</span><span className="s" style={{ display: 'block' }}>{spanPages(x)}</span></span></div>)}<dl className="facts">{KINDS.filter(k => next.targets[k.k]).map(k => <Fragment key={k.k}><dt>{k.full}</dt><dd>{pages(next.targets[k.k])} pages</dd></Fragment>)}</dl></Section>}
       {past.length > 0 && <Section title="Past weeks">{past.slice(0, 12).map(w => { const t = totals(a.ledger, w.start, addDays(w.start, 6)); return <div className="row" key={w.start}><span className="grow"><span className="t">{fmtDay(w.start)}</span><span className="s" style={{ display: 'block' }}>{pages(t.revise)} of {w.targets.revise} revised, {plural(t.teacher, 'lesson')}</span></span><span><b className="strong">{pages(t.new)}</b> <span className="muted">of {pages(w.targets.new)} new</span></span></div> })}</Section>}
-    </div></div></Page>{edit && <EditWeek onClose={() => setEdit(false)} />}</>
+    </div></div></Page>{edit && <EditWeek onClose={() => setEdit(false)} />}{pick && <ChooseSurah onClose={() => setPick(false)} />}</>
 }
+/** Captions saved by earlier versions, in today's words. */
+const reword = (t?: string) => t?.replace(/^On course for /, 'Enough to finish by ').replace(/^(\d+) left to test/, 'Memorised before, $1 left')
 const SPAN = 'M9 148V74C9 44 33 34 42 12 51 34 75 44 75 74V148Z'
 /** Every week of the programme as an arch. Light rises in it with the new pages memorised that week. */
 function Arcade() {
@@ -49,7 +54,7 @@ function Arcade() {
     <div className="weeknote" aria-live="polite"><b>{w > today && w !== a.week ? `${pages(x.goal)} new pages to come` : `${pages(x.t.new)} of ${pages(x.goal)} new pages`}</b><span className="muted small">{fmtDay(w)} to {fmtDay(addDays(w, 6))}{w <= today ? `, ${pages(x.t.revise)} revised` : `, ${daysBetween(today, w) < 7 ? `starts ${relative(w, today)}` : `${plural(Math.round(daysBetween(today, w) / 7), 'week')} from now`}`}</span></div></>
 }
 function EditWeek({ onClose }: { onClose: () => void }) {
-  const { plan, pace, settings } = useApp(), [t, set] = useState(plan.targets), rows: [keyof Targets, string, number, string][] = [['new', 'New pages', 0.5, pace.new + ' min each'], ['revise', 'Revision pages', 5, pace.revise + ' min each'], ['relearn', 'Relearning pages', 1, pace.relearn + ' min each'], ['assess', 'Reassessment pages', 5, pace.assess + ' min each'], ['teacher', 'Teacher lessons', 1, '']]
+  const { plan, pace, settings } = useApp(), [t, set] = useState(plan.targets), rows: [keyof Targets, string, number, string][] = [['new', 'New pages', 0.5, pace.new + ' min each'], ['revise', 'Revision pages', 5, pace.revise + ' min each'], ['relearn', 'Relearning pages', 1, pace.relearn + ' min each'], ['assess', 'Old pages to test', 5, pace.assess + ' min each'], ['teacher', 'Teacher lessons', 1, '']]
   const need = t.new * pace.new + t.revise * pace.revise + t.relearn * pace.relearn + t.assess * pace.assess, have = settings.minutes.reduce((a, b) => a + b, 0), h = (m: number) => `${Math.round(m / 6) / 10} h`
   return <Sheet title="Weekly targets" onClose={onClose}><div>{rows.map(([k, l, step, d]) => <div className="row" key={k}><span className="grow"><span className="t">{l}</span>{d && <span className="s" style={{ display: 'block' }}>{d}</span>}</span><Step label={l} value={t[k]} step={step} format={n => (k === 'new' ? pages(n) : String(n))} onChange={n => set({ ...t, [k]: n })} /></div>)}</div>
     <p className={need > have ? 'note' : 'small muted'} style={{ marginTop: 14 }}>{need > have ? `This needs about ${h(need)}, more than the ${h(have)} you have set aside.` : `About ${h(need)} of your ${h(have)}.`}</p>

@@ -7,6 +7,7 @@ import { buildLedger, sessionPages, totals } from '../lib/ledger'
 import { counts, cleanRate, graded } from '../lib/analytics'
 import { buildQueue, assessable } from '../lib/queue'
 import { dailyRevisionPages, paceMinutes, project, scope, suggestWeek } from '../lib/planner'
+import { agenda } from '../lib/agenda'
 import { tarteelSignals } from '../lib/tarteel/signals'
 import { pageOfAyah, seq } from '../lib/quran'
 import type { BaselineMap } from '../lib/baseline'
@@ -24,23 +25,24 @@ function useCompute() {
   const sessions = useMemo(() => (allSessions ?? []).filter(s => !s.void).sort((a, b) => (a.date === b.date ? (a.at < b.at ? 1 : -1) : a.date < b.date ? 1 : -1)), [allSessions])
   const ledger = useMemo(() => buildLedger(sessions), [sessions])
   const signals = useMemo(() => tarteelSignals(tSessions ?? [], tMistakes ?? [], today), [tSessions, tMistakes, today])
+  const thisWeek = settings && weekStart(maxDate(today, settings.start), settings.weekStartsOn), stored = weeks?.find(w => w.start === thisWeek), focus = stored?.focus
   const derived = useMemo(() => {
-    if (!ready || !settings || !rows || !reviews) return null
-    const pace = paceMinutes(sessions, s => sessionPages(s).length), c = counts(rows, baseline), sc = scope(rows, baseline, ledger, settings)
+    if (!ready || !settings || !rows || !reviews || !thisWeek) return null
+    const pace = paceMinutes(sessions, s => sessionPages(s).length), c = counts(rows, baseline), sc = scope(rows, baseline, ledger, settings, focus)
     const doneToday = new Set(graded(reviews).filter(r => r.date === today).map(r => r.page))
     const lesson = sessions.filter(s => s.type === 'teacher').sort((a, b) => (a.date < b.date ? 1 : -1))[0], assignment = lesson?.teacher && !lesson.teacher.assignmentDone && (lesson.teacher.assignment || lesson.teacher.assignmentRange) ? lesson : null
     const range = assignment?.teacher?.assignmentRange, assigned = new Set(range ? seq(pageOfAyah(range[0]), pageOfAyah(range[1])) : [])
     const capacity = dailyRevisionPages(settings, today, pace.revise), queue = buildQueue(rows, { today, baseline, signals, assigned, doneToday }, capacity)
     const clean = cleanRate(reviews, addDays(today, -28), today), projection = project({ settings, rows, baseline, ledger, today, overdue: queue.overdue, cleanRate: clean, reviseCapacity: capacity })
-    const week = weekStart(maxDate(today, settings.start), settings.weekStartsOn), input = { settings, rows, baseline, ledger, sessions, start: week, today, pace }
+    const week = thisWeek, input = { settings, rows, baseline, ledger, sessions, start: week, today, pace }
     return { pace, counts: c, scope: sc, capacity, queue, projection, clean, week, input, lesson, assignment, assess: assessable(rows, baseline), weekDone: totals(ledger, week, addDays(week, 6)), doneToday }
-  }, [ready, settings, rows, reviews, sessions, baseline, ledger, signals, today])
-  const stored = weeks?.find(w => w.start === derived?.week)
+  }, [ready, settings, rows, reviews, sessions, baseline, ledger, signals, today, thisWeek, focus])
   const plan = useMemo<WeekPlan | null>(() => { if (!derived) return null; if (stored) return stored; const s = suggestWeek(derived.input); return { start: derived.week, targets: s.targets, suggested: s.targets, why: s.why, edited: false, createdAt: '' } }, [derived, stored])
   // The week's plan is fixed when the week begins, so progress is measured against something stable.
   useEffect(() => { if (plan && !stored && settings && today >= settings.start && today <= settings.end) void repo.saveWeek({ ...plan, createdAt: new Date().toISOString() }) }, [plan, stored, settings, today])
+  const days = useMemo(() => (derived && plan ? agenda({ ...derived.input, week: derived.week, targets: plan.targets, order: derived.scope.nextPages, old: derived.assess, weekDone: derived.weekDone, dayDone: totals(ledger, today, today), queue: { today: derived.queue.today.map(i => i.page), held: derived.queue.held.map(i => i.page) }, lesson: derived.assignment?.teacher?.next }) : []), [derived, plan, ledger, today])
   if (!ready || !derived || !plan) return null
-  return { today, settings: settings!, baselineRows: baselineRows!, baseline, rows: rows!, sessions, reviews: reviews!, log: log!, verifications: verifications!, ayahMarks: ayahMarks!.filter(m => !m.void), notes: notes!.filter(n => !n.void), weeks: weeks!, imports: imports!, tSessions: tSessions!, tMistakes: tMistakes!, ledger, signals, plan, ...derived }
+  return { today, settings: settings!, baselineRows: baselineRows!, baseline, rows: rows!, sessions, reviews: reviews!, log: log!, verifications: verifications!, ayahMarks: ayahMarks!.filter(m => !m.void), notes: notes!.filter(n => !n.void), weeks: weeks!, imports: imports!, tSessions: tSessions!, tMistakes: tMistakes!, ledger, signals, plan, days, ...derived }
 }
 export type App = NonNullable<ReturnType<typeof useCompute>>
 const Ctx = createContext<App | null>(null)

@@ -36,7 +36,7 @@ function Screen({ route }: { route: string }) {
     case 'baseline': return <Baseline />
     case 'revision': return <Revision />
     case 'recite': return <Recite />
-    case 'memorise': if (within(604)) return <Memorise key={n} page={n} />; break
+    case 'memorise': if (within(604)) return <Memorise key={route} page={n} to={Number(q.get('to')) || undefined} />; break
     case 'analytics': return <Analytics view={b} />
     case 'teacher': return b === 'new' ? <LessonForm page={Number(q.get('page')) || undefined} /> : b === 'edit' ? <LessonForm edit={path.split('/')[3]} /> : b ? <Lesson id={b} /> : <Teacher />
     case 'sessions': return <Sessions day={q.get('day') ?? undefined} />

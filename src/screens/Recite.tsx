@@ -8,6 +8,7 @@ import { LogSheet } from '../ui/LogSheet'
 import { keepRecital, loadRecital, type Recital } from '../ui/recital'
 import { markAyah, patchSession, recitePage } from '../db/repo'
 import { standing } from '../lib/baseline'
+import { toLearn } from '../lib/planner'
 import { relative } from '../lib/dates'
 import { ayahLabel, ayahRef, juzOfPage, pageAyahs, pageTitle, segLabel, segments, seq } from '../lib/quran'
 import { GRADE_LABEL, type Grade } from '../lib/types'
@@ -45,14 +46,16 @@ function Done({ r, onClose, minutes }: { r: Recital; onClose: () => void; minute
 }
 
 /** Reading and self-testing on one page, then recording how far you got. */
-export function Memorise({ page }: { page: number }) {
-  const a = useApp(), [lo, hi] = pageAyahs(page), st = standing(a.rows[page - 1], a.baseline), relearn = st !== 'new' && !(a.ledger.newByPage.get(page)! < 0.995)
-  const ids = seq(lo, hi), first = relearn ? lo : ids.find(i => !a.ledger.newAyahs.has(i)) ?? lo, [end, setEnd] = useState(hi), [hide, setHide] = useState<'none' | 'tails' | 'all'>('none'), [log, setLog] = useState(false), secs = useSeconds()
+export function Memorise({ page, to }: { page: number; to?: number }) {
+  const a = useApp(), [lo, hi] = pageAyahs(page), st = standing(a.rows[page - 1], a.baseline), todo = useMemo(() => toLearn(page, a.rows[page - 1], a.baseline, a.ledger), [page, a.rows, a.baseline, a.ledger]), relearn = st !== 'new' && !todo.length
+  const ids = seq(lo, hi), first = todo[0] ?? lo, last = todo.at(-1) ?? hi, [end, setEnd] = useState(to && to >= lo && to <= hi ? to : last), [hide, setHide] = useState<'none' | 'tails' | 'all'>('none'), [log, setLog] = useState(false), secs = useSeconds()
+  // Once a part is logged, offer what is left rather than the part just done.
+  const was = useRef(first); useEffect(() => { if (was.current !== first) { was.current = first; setEnd(last) } }, [first, last])
   useAwake(); const from = end < first ? lo : first
   return <><Page scene={scenes.tile(page, 0.82, 118, 52)} about={new Set([page])} deps={[page]} hero={<><BackBar><span className="strong" style={{ paddingRight: 8 }} aria-label="Time on this page">{clock(secs)}</span></BackBar><div style={{ minHeight: 118, maxWidth: 230 }}><h1 className="h1">{relearn ? 'Relearn' : 'Memorise'} page {page}</h1><p className="lede">{segments(page).map(s => `${s.surah.name} ${segLabel(s)}`).join(', ')}</p></div></>}>
     <div style={{ margin: '8px auto 16px' }}><Seg label="Text" value={hide} options={[['none', 'Read'], ['tails', 'First words'], ['all', 'From memory']]} onChange={setHide} /></div>
     <div className="mushafbox"><div className="pagewrap"><Mushaf page={page} hideWords={hide} onAyah={setEnd} selected={end === hi ? null : end} marks={new Map(ids.filter(i => a.ledger.newAyahs.has(i) && !relearn).map(i => [i, 'secure']))} /></div></div>
-    <p className="small muted" style={{ marginTop: 12 }}>{end === hi && from === lo ? 'Finished part of the page? Tap the last ayah you reached.' : `Recording ${ayahLabel(from)} to ${ayahRef(end).ayah}.`}{end !== hi && <> <button className="inl" onClick={() => setEnd(hi)}>Use the whole page</button></>}</p>
+    <p className="small muted" style={{ marginTop: 12 }}>{end === last && from === lo && last === hi ? 'Finished part of the page? Tap the last ayah you reached.' : `Recording ${ayahLabel(from)} to ${ayahRef(end).ayah}.`}{end !== last && <> <button className="inl" onClick={() => setEnd(last)}>{last === hi && first === lo ? 'Use the whole page' : 'Use all that is left'}</button></>}</p>
     <div className="btns" style={{ marginTop: 16 }}><button className="btn" onClick={() => setLog(true)}>{relearn ? 'Log as relearned' : 'Log as memorised'}</button><a className="btn line" href={`#/page/${page}`}>Page details</a></div></Page>
     {log && <LogSheet init={{ type: relearn ? 'relearn' : 'new', from, to: end, minutes: Math.max(1, Math.round(secs / 60)) }} onClose={() => setLog(false)} />}</>
 }
