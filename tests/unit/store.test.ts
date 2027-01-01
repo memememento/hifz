@@ -1,3 +1,4 @@
+import { checking } from '../../src/lib/analytics'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { zipSync, strToU8 } from 'fflate'
 import { db } from '../../src/db/db'
@@ -55,6 +56,10 @@ describe('Tarteel import', () => {
   it('works out whether words count from zero or one', async () => { const p = await readExport([zip()]); const at = (_: number, i: number) => ['', 'ذَٰلِكَ', 'x'][i]; expect(alignWords(p.mistakes, at)[0].word).toBe(1) })
 })
 describe('page-by-page recitation', () => {
+  it('tells a checked result from one given by feel', async () => {
+    await R.setStatus([300, 301], { status: 'secure' }); const id = await R.recitePage({ session: null, type: 'revision', page: 300, result: { grade: 'difficult', errors: 0 }, minutes: 3 }); await R.recitePage({ session: id, type: 'revision', page: 301, result: { grade: 'excellent' }, minutes: 4 })
+    expect(checking(await db.reviews.toArray())).toEqual([{ label: 'Checked', n: 1, clean: 0 }, { label: 'By feel', n: 1, clean: 1 }])
+  })
   it('saves each page as it is graded, in one session', async () => {
     await R.setStatus([300, 301], { status: 'secure' }); const id = await R.recitePage({ session: null, type: 'revision', page: 300, result: { grade: 'excellent' }, minutes: 3 })
     expect(await R.recitePage({ session: id, type: 'revision', page: 301, result: { grade: 'forgotten' }, minutes: 7 })).toBe(id)

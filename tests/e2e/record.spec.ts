@@ -56,10 +56,24 @@ test('revision: queue, recall, new intervals and relearning', async ({ app }) =>
   await go(app, '/quran'); await app.getByRole('button', { name: 'Select', exact: true }).click(); for (const p of [2, 3]) await app.locator(`.map [data-p="${p}"]`).click(); await app.getByRole('region', { name: 'Selected pages' }).getByRole('radio', { name: 'Learning' }).click(); await toast(app, '2 pages: learning')
   await app.clock.setFixedTime(new Date('2027-01-12T09:00:00')); await app.reload(); await go(app, '/revision'); await expect(app.locator('.lede')).toContainText('2 pages for today')
   await app.getByRole('button', { name: 'Start', exact: true }).click(); const r = app.getByRole('main', { name: 'Recitation' })
-  const seen: number[] = []; for (const g of ['Excellent', 'Forgotten']) { const h = await r.getByRole('heading', { level: 1 }).innerText(); seen.push(+h.replace(/\D/g, '')); await r.getByRole('radio', { name: 'Certain' }).click(); await r.getByRole('button', { name: 'Check the page' }).click(); await r.getByRole('radio', { name: new RegExp(`^${g}`) }).click() }
+  const seen: number[] = []; for (const g of ['Excellent', 'Forgotten']) { await expect(r.getByText(`${seen.length + 1} of 2`)).toBeVisible(); const h = await r.getByRole('heading', { level: 1 }).innerText(); seen.push(+h.replace(/\D/g, '')); await r.getByRole('radio', { name: new RegExp(`^${g}`) }).click() }
   await expect(app.getByRole('heading', { name: '2 pages recited' })).toBeVisible(); await app.getByRole('button', { name: 'Done' }).click()
   const p = await rows(app, 'pages'), [good, lost] = seen.map(n => p.find(x => x.page === n)!); expect(good.interval).toBeGreaterThan(lost.interval); expect(lost).toMatchObject({ status: 'forgotten', due: '2027-01-13', interval: 1 })
-  await go(app, '/today'); await expect(app.getByRole('region', { name: 'Relearn' })).toContainText(String(lost.page)); expect((await rows(app, 'reviews')).filter(x => !x.void).map(x => x.confidence)).toEqual([3, 3])
+  await go(app, '/today'); await expect(app.getByRole('region', { name: 'Relearn' })).toContainText(String(lost.page)); expect((await rows(app, 'reviews')).filter(x => !x.void).map(x => x.errors)).toEqual([undefined, undefined])
+})
+test('revision: one tap clears a page, going back changes it, checking is optional', async ({ app }) => {
+  await go(app, '/quran'); await app.getByRole('button', { name: 'Select', exact: true }).click(); for (const p of [2, 3, 4]) await app.locator(`.map [data-p="${p}"]`).click(); await app.getByRole('region', { name: 'Selected pages' }).getByRole('radio', { name: 'Learning' }).click(); await toast(app, '3 pages: learning')
+  await app.clock.setFixedTime(new Date('2027-01-12T09:00:00')); await app.reload(); await go(app, '/revision'); await app.getByRole('button', { name: 'Start', exact: true }).click(); const r = app.getByRole('main', { name: 'Recitation' }), tap = (g: string) => r.getByRole('radio', { name: new RegExp(`^${g}`) }), live = async () => (await rows(app, 'reviews')).filter(x => !x.void), marks = async () => (await rows(app, 'ayahMarks')).filter(x => !x.void).length
+  const first = +(await r.getByRole('heading', { level: 1 }).innerText()).replace(/\D/g, '')
+  // A double tap grades one page, not two.
+  await tap('Excellent').dblclick(); await expect(r.getByText('2 of 3')).toBeVisible(); expect(await live()).toHaveLength(1)
+  await r.getByRole('button', { name: `Back to page ${first}` }).click(); await expect(tap('Excellent')).toBeChecked(); await r.getByRole('button', { name: 'Check the page' }).click(); await r.locator('.mushaf .w').nth(8).click(); await expect(r.getByText('1 ayah marked as missed')).toBeVisible(); await tap('Difficult').click(); await expect(r.getByText('2 of 3')).toBeVisible()
+  expect((await live()).map(x => [x.page, x.grade, x.errors])).toEqual([[first, 'difficult', 1]]); expect(await marks()).toBe(1)
+  await r.getByRole('button', { name: `Back to page ${first}` }).click(); await r.getByRole('button', { name: 'Keep this result' }).click(); await tap('Good').click(); await tap('Good').click()
+  // Still reachable from the finished screen, and clearing the missed ayah takes its mark back.
+  await expect(r.getByRole('heading', { name: '3 pages recited' })).toBeVisible(); for (let i = 0; i < 3; i++) await r.getByRole('button', { name: /^Back to page/ }).click()
+  await r.getByRole('button', { name: 'Check the page' }).click(); await expect(r.getByText('1 ayah marked as missed')).toBeVisible(); await r.locator('.mushaf .w').nth(8).click(); await tap('Good').click(); await expect(r.getByText('2 of 3')).toBeVisible()
+  expect((await live()).map(x => x.grade)).toEqual(['good', 'good', 'good']); expect(await marks()).toBe(0)
 })
 test('teacher: only a lesson verifies, history is kept, later corrections reopen it', async ({ app }) => {
   await go(app, '/page/60'); await app.getByRole('radio', { name: 'Secure', exact: true }).click(); await expect(fact(app, 'Teacher')).toHaveText('Not verified')

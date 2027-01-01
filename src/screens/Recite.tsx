@@ -6,7 +6,7 @@ import { scenes, useScene } from '../ui/Stage'
 import { Mushaf, useOpening } from '../ui/Mushaf'
 import { LogSheet } from '../ui/LogSheet'
 import { keepRecital, loadRecital, type Recital } from '../ui/recital'
-import { markAyah, patchSession, recitePage } from '../db/repo'
+import { markAyah, patchSession, recitePage, undo } from '../db/repo'
 import { standing } from '../lib/baseline'
 import { toLearn } from '../lib/planner'
 import { relative } from '../lib/dates'
@@ -20,9 +20,10 @@ const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2,
 /** Counts only time with the app on screen, so a phone left in a pocket does not inflate a session. */
 function useSeconds(initial = 0) { const [s, set] = useState(initial); useEffect(() => { const t = setInterval(() => { if (document.visibilityState === 'visible') set(x => x + 1) }, 1000); return () => clearInterval(t) }, []); return s }
 
+const missedOn = (r: Recital | null) => new Set(r?.missed?.[r.pages[r.at]]?.ayahs)
 export function Recite() {
   const a = useApp(), [r, setR] = useState<Recital | null>(loadRecital), secs = useSeconds(), base = useRef<number | null>(null)
-  const [open, setOpen] = useState(false), [lines, setLines] = useState(0), [sure, setSure] = useState<1 | 2 | 3 | null>(null), [bad, setBad] = useState<Set<number>>(new Set()), [busy, setBusy] = useState(false), top = useRef<HTMLDivElement>(null)
+  const [open, setOpen] = useState(false), [lines, setLines] = useState(0), [bad, setBad] = useState(() => missedOn(r)), [busy, setBusy] = useState(false), top = useRef<HTMLDivElement>(null)
   useAwake(); const page = r?.pages[r.at] ?? r?.pages.at(-1) ?? 1, opening = useOpening(page), over = !!r && r.at >= r.pages.length, started = r ? Object.keys(r.done).length : 0
   // The camera waits on the tile that was just recited while its colour changes, then moves to the next one. At the end it draws back to show them all.
   const about = useMemo(() => new Set(over ? r!.pages.filter(p => r!.done[p]) : [page]), [over, page]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -30,15 +31,18 @@ export function Recite() {
   useEffect(() => { if (!r) go('/revision', true) }, [r])
   if (base.current === null) base.current = a.sessions.find(s => s.id === r?.session)?.minutes ?? 0
   if (!r) return null
-  const minutes = () => base.current! + Math.max(1, Math.round(secs / 60)), finished = r.at >= r.pages.length, reset = () => { setOpen(false); setLines(0); setSure(null); setBad(new Set()); top.current?.scrollTo(0, 0) }
-  const move = (n: Recital) => { keepRecital(n); setR(n); reset() }, leave = async () => { if (r.session) { await patchSession(r.session, { minutes: minutes() }); if (!finished) toast(`${plural(Object.keys(r.done).length, 'page')} saved`) } keepRecital(null); go(r.type === 'assessment' ? '/today' : '/revision', true) }
-  const grade = async (g: Grade) => { if (busy) return; setBusy(true); try { const session = await recitePage({ session: r.session, type: r.type, page, result: { grade: g, ...(sure ? { confidence: sure } : {}), errors: bad.size }, minutes: minutes() }); for (const id of bad) await markAyah(id, 'learning', 'Missed in recitation'); move({ ...r, session, at: r.at + 1, done: { ...r.done, [page]: g } }) } catch (e) { failed(e) } finally { setBusy(false) } }
+  const minutes = () => base.current! + Math.max(1, Math.round(secs / 60)), finished = r.at >= r.pages.length, last = r.at > 0 ? r.pages[r.at - 1] : 0
+  const move = (n: Recital) => { keepRecital(n); setR(n); setOpen(false); setLines(0); setBad(missedOn(n)); top.current?.scrollTo(0, 0) }, leave = async () => { if (r.session) { await patchSession(r.session, { minutes: minutes() }); if (!finished) toast(`${plural(Object.keys(r.done).length, 'page')} saved`) } keepRecital(null); go(r.type === 'assessment' ? '/today' : '/revision', true) }
+  // The next page's results sit where this page's were, so a double tap must not grade both.
+  const grade = async (g: Grade) => { if (busy) return; setBusy(true); try { const session = await recitePage({ session: r.session, type: r.type, page, result: { grade: g, ...(open || bad.size ? { errors: bad.size } : {}) }, minutes: minutes() }), { [page]: was, ...missed } = r.missed ?? {}, ops: string[] = []
+    for (const op of was?.ops ?? []) await undo(op); for (const id of bad) ops.push(await markAyah(id, 'learning', 'Missed in recitation'))
+    move({ ...r, session, at: r.at + 1, done: { ...r.done, [page]: g }, missed: ops.length ? { ...missed, [page]: { ayahs: [...bad], ops } } : missed }) } catch (e) { failed(e) } finally { setTimeout(() => setBusy(false), 350) } }
   const seg = segments(page), row = a.rows[page - 1]
-  return <main className="recite night" aria-label="Recitation"><div className="rt"><button className="icon" aria-label="Finish and close" onClick={leave}><Icon name="close" /></button><span className="small muted" style={{ flex: 1, textAlign: 'center' }}>{finished ? 'Finished' : `${r.at + 1} of ${r.pages.length}`}</span><span className="small muted" style={{ minWidth: 44, textAlign: 'right', paddingRight: 8 }}>{clock(secs)}</span></div><div className="prog" aria-hidden="true">{r.pages.slice(0, 60).map((p, i) => <i key={p} className={i < r.at ? 'done' : i === r.at ? 'now' : undefined} />)}</div>
+  return <main className="recite night" aria-label="Recitation"><div className="rt"><button className="icon" aria-label="Finish and close" onClick={leave}><Icon name="close" /></button>{last > 0 && <button className="icon" aria-label={`Back to page ${last}`} onClick={() => move({ ...r, at: r.at - 1 })}><Icon name="left" /></button>}<span className="small muted" style={{ flex: 1, textAlign: 'center' }}>{finished ? 'Finished' : `${r.at + 1} of ${r.pages.length}`}</span><span className="small muted" style={{ minWidth: 44, textAlign: 'right', paddingRight: 8 }}>{clock(secs)}</span></div><div className="prog" aria-hidden="true">{r.pages.slice(0, 60).map((p, i) => <i key={p} className={i < r.at ? 'done' : i === r.at ? 'now' : undefined} />)}</div>
     {finished ? <Done r={r} onClose={leave} minutes={minutes()} /> : <>
       <div className="rb" ref={top}>{!open && !lines ? <div className="cue"><div className="ar" lang="ar">{seg[0].surah.ar}</div><h1 className="h1">Page {page}</h1><p className="muted">{seg.map(s => `${s.surah.name} ${segLabel(s)}`).join(', ')}. Juz {juzOfPage(page)}{row.last ? `, recited ${relative(row.last, a.today)}` : ''}</p>{opening && <p className="q" lang="ar">{opening} …</p>}</div>
         : <div style={{ paddingTop: 8 }}><p className="small strong" style={{ marginBottom: 12, textAlign: 'center' }}>{open ? (bad.size ? `${plural(bad.size, 'ayah')} marked as missed` : 'Tap any ayah you missed') : `Page ${page}. Tap the page for the next line.`}</p><div className="openpage vellum pagewrap" style={{ margin: 0 }}><Mushaf page={page} shown={open ? undefined : lines} onTap={open ? undefined : () => setLines(lines + 1)} onAyah={open ? id => setBad(s => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n }) : undefined} marks={new Map([...bad].map(i => [i, 'forgotten']))} /></div></div>}</div>
-      <div className="rf">{open ? <Grades onPick={grade} /> : <div className="stack t"><div><span className="lab" style={{ textAlign: 'center' }}>Recite the page, then say how sure you felt</span><Seg label="How sure did you feel?" value={sure ? String(sure) : ''} options={[['1', 'Unsure'], ['2', 'Fairly'], ['3', 'Certain']]} onChange={v => setSure(+v as 1)} /></div><div className="btns"><button className="btn line" onClick={() => setLines(lines + 1)}>{lines ? 'Next line' : 'Hint'}</button><button className="btn" style={{ flex: 2 }} onClick={() => setOpen(true)}>Check the page</button></div><button className="link small" style={{ justifyContent: 'center' }} onClick={() => move({ ...r, at: r.at + 1 })}>Skip for now</button></div>}</div></>}</main>
+      <div className="rf">{open ? <Grades value={r.done[page] as Grade} wait={busy} onPick={grade} /> : <div className="stack t"><div><span className="lab" style={{ textAlign: 'center' }}>Recite it, then tap how it went</span><Grades value={r.done[page] as Grade} wait={busy} onPick={grade} /></div><div className="btns"><button className="btn line" onClick={() => setLines(lines + 1)}>{lines ? 'Next line' : 'Hint'}</button><button className="btn line" style={{ flex: 2 }} onClick={() => setOpen(true)}>Check the page</button></div><button className="link small" style={{ justifyContent: 'center' }} onClick={() => move({ ...r, at: r.at + 1 })}>{r.done[page] ? 'Keep this result' : 'Skip for now'}</button></div>}</div></>}</main>
 }
 function Done({ r, onClose, minutes }: { r: Recital; onClose: () => void; minutes: number }) {
   const a = useApp(), done = r.pages.filter(p => r.done[p]), lost = done.filter(p => r.done[p] === 'forgotten')

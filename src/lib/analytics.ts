@@ -38,9 +38,9 @@ export function weakest(rows: PageRow[], b: BaselineMap, signals: Map<number, Si
     return { row: r, why, score: (st === 'forgotten' ? 4 : 0) + bad + r.lapses * 0.5 + (isStruggling(r) ? 2 : 0) + (s?.repeated ?? 0) * 0.7 + (r.outcome === 'again' ? 2 : 0) } })
     .filter(x => x.score > 0 && standing(x.row, b) !== 'new').sort((a, c) => c.score - a.score).slice(0, n)
 }
-/** Compares how sure the reader felt with how the recall went. Confidence never affects scheduling. */
-export function calibration(reviews: Review[]) {
-  const g = graded(reviews).filter(r => r.confidence); return ([3, 2, 1] as const).map(c => { const x = g.filter(r => r.confidence === c); return { confidence: c, n: x.length, clean: x.length ? x.filter(r => r.grade === 'excellent' || r.grade === 'good').length / x.length : 0 } }) }
+/** Compares results given after checking the page with results given by feel. Only a checked recall records a count of missed ayahs. */
+export function checking(reviews: Review[]) {
+  const g = graded(reviews).filter(r => r.source === 'self'); return ([['Checked', true], ['By feel', false]] as const).map(([label, seen]) => { const x = g.filter(r => (r.errors !== undefined) === seen); return { label, n: x.length, clean: x.length ? x.filter(r => r.grade === 'excellent' || r.grade === 'good').length / x.length : 0 } }) }
 export const activeDays = (dates: Iterable<ISODate>, from: ISODate, to: ISODate) => { const s = new Set(dates); return range(from, to).filter(d => s.has(d)).length }
 export const longestGap = (r: PageRow, today: ISODate) => (r.last ? daysBetween(r.last, today) : null)
 export { ALL_PAGES }
